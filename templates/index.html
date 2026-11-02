@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Pemantauan Kepatuhan APD</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+  <!-- Header Navigasi -->
+  <header class="header-bar">
+    <div class="header-left">
+      <h1 class="app-title">SISTEM PEMANTAUAN KEPATUHAN APD</h1>
+      <span class="app-subtitle">Unit Pengawasan K3 Proyek</span>
+    </div>
+    <div class="header-right">
+      <div class="status-indicator">
+        <span id="cameraStatusDot" class="status-dot dot-inactive"></span>
+        <span id="cameraStatusText">SIAGA</span>
+      </div>
+      <div class="header-divider"></div>
+      <div class="status-indicator">
+        <span id="modelInfoText" class="mono-text">Model: best.pt</span>
+      </div>
+      <div class="header-divider"></div>
+      <div class="status-indicator">
+        <span id="fpsText" class="mono-text">FPS: 0.0</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Kontainer Utama -->
+  <main class="main-container">
+
+    <!-- Baris Metrik Statistik -->
+    <section class="metrics-grid">
+      <div class="metric-card">
+        <span class="metric-label">Sumber Input Aktif</span>
+        <span id="metricSource" class="metric-value metric-source">Belum Dipilih</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Total Insiden Tercatat</span>
+        <span id="metricTotal" class="metric-value mono-text">0</span>
+      </div>
+      <div class="metric-card card-helmet">
+        <span class="metric-label">Pelanggaran Tanpa Helm</span>
+        <span id="metricHelmet" class="metric-value mono-text">0</span>
+      </div>
+      <div class="metric-card card-vest">
+        <span class="metric-label">Pelanggaran Tanpa Rompi</span>
+        <span id="metricVest" class="metric-value mono-text">0</span>
+      </div>
+    </section>
+
+    <!-- Area Kerja Dua Kolom -->
+    <div class="workspace-grid">
+
+      <!-- Kolom Kiri: Layar Video & Kontrol -->
+      <section class="panel video-panel">
+        <div class="controls-toolbar">
+          <input type="file" id="videoFileInput" accept=".mp4,.avi,.mov" style="display: none;">
+          <button type="button" id="btnUpload" class="btn btn-primary">Unggah Rekaman MP4</button>
+          <button type="button" id="btnSample" class="btn btn-secondary">Putar Video Sampel</button>
+          <button type="button" id="btnWebcam" class="btn btn-secondary">Gunakan Webcam</button>
+          <button type="button" id="btnStop" class="btn btn-danger">Hentikan</button>
+        </div>
+        <div id="controlError" class="control-error-msg"></div>
+
+        <div class="video-wrapper">
+          <img id="videoStream" src="/video_feed" alt="Video Pemantauan APD">
+        </div>
+      </section>
+
+      <!-- Kolom Kanan: Tabel Riwayat Pelanggaran -->
+      <section class="panel table-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Riwayat Pelanggaran Terbaru</h2>
+          <button type="button" id="btnClearLogs" class="btn btn-sm btn-outline">Bersihkan Riwayat</button>
+        </div>
+
+        <div class="table-scroll-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Jenis Pelanggaran</th>
+                <th>Akurasi</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody">
+              <tr>
+                <td colspan="4" class="empty-table-msg">Belum ada catatan pelanggaran.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Modal Pratinjau Bukti Foto -->
+  <div id="evidenceModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Bukti Tangkapan Layar Pelanggaran</h3>
+        <button type="button" id="btnModalClose" class="modal-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-image-wrapper">
+          <img id="modalImage" src="" alt="Bukti Pelanggaran">
+        </div>
+        <div class="modal-meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">Waktu Kejadian</span>
+            <span id="modalMetaTime" class="meta-value mono-text">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Sumber Video</span>
+            <span id="modalMetaSource" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Jenis Pelanggaran</span>
+            <span id="modalMetaType" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Tingkat Keyakinan</span>
+            <span id="modalMetaConf" class="meta-value mono-text">-</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnModalCloseFooter" class="btn btn-secondary">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,38 @@
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Database SQLite & WAL files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Captured violation images (keep folder via .gitkeep)
+static/captures/*.jpg
+!static/captures/.gitkeep
+
+# User-uploaded custom files (keep sample videos and .gitkeep)
+static/uploads/*.avi
+static/uploads/*.mov
+!static/uploads/.gitkeep
+!static/uploads/sample_*.mp4
+
+# Model weights (can be re-downloaded via python download_model.py)
+# Uncomment the line below if you prefer downloading weights rather than committing binary .pt
+# models/*.pt
+!models/.gitkeep
+
+# OS / Editor specific
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
