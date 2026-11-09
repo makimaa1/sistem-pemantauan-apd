@@ -18,10 +18,10 @@ def download_ppe_model(force: bool = True) -> bool:
 
     print("[INFO] Memulai pencarian model YOLOv8 APD dengan kelas Helm DAN Rompi...")
 
-    # Daftar kandidat repo prioritas
+    # Daftar kandidat repo prioritas (AmirT sebagai model terbaik, akurat membedakan topi vs helm)
     priority_repos = [
-        "Hansung-Cho/yolov8-ppe-detection",
         "AmirT/ppe-detection-yolov8",
+        "Hansung-Cho/yolov8-ppe-detection",
         "tanishq77/ppe-detection-yolov8",
         "snehilsanyal/construction-site-safety-yolov8",
         "rahulbhalley/yolov8n-ppe",

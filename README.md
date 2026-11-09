@@ -149,7 +149,7 @@ Jalankan skrip helper otomatis untuk mengunduh bobot model dari Hugging Face:
 ```bash
 python download_model.py
 ```
-> **Catatan**: Script akan otomatis mengunduh model YOLOv8 APD varian nano (~5.96 MB) yang memiliki kelas Helm dan Rompi lengkap (`Hansung-Cho/yolov8-ppe-detection`). Jika perangkat Anda offline, sistem memiliki mekanisme fallback otomatis menggunakan `yolov8n.pt`.
+> **Catatan**: Script akan otomatis mengunduh model YOLOv8 APD varian nano (~5.97 MB) terbaik yang memiliki kelas Helm dan Rompi lengkap (`AmirT/ppe-detection-yolov8`). Model ini terbukti presisi membedakan topi kain kasual vs helm proyek asli. Jika perangkat Anda offline, sistem memiliki mekanisme fallback otomatis menggunakan `yolov8n.pt`.
 
 ### 5. Jalankan Server Aplikasi
 Jalankan server menggunakan skrip peluncur yang sudah dioptimasi:
