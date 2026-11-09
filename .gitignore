@@ -33,6 +33,7 @@ static/uploads/*.mov
 # OS / Editor specific
 .DS_Store
 Thumbs.db
+~$*
 .vscode/
 .idea/
 
