@@ -28,8 +28,10 @@ INFERENCE_STRIDE = 2
 VIOLATION_COOLDOWN_SECONDS = 5.0
 
 # Nilai Ambang Batas Confidence
-CONF_THRESHOLD_POSITIVE = 0.45   # Kepatuhan (Helm/Rompi) minimal 45% agar topi kain/baju biasa tidak keliru dianggap APD
-CONF_THRESHOLD_NEGATIVE = 0.35   # Pelanggaran (Tanpa Helm/Rompi) sensitif di 35% agar responsif di CCTV dan webcam
+CONF_THRESHOLD_HELMET_POSITIVE = 0.65  # Kepatuhan Helm minimal 65% agar topi kain/topi rimba tidak lolos
+CONF_THRESHOLD_VEST_POSITIVE = 0.45    # Kepatuhan Rompi 45%
+CONF_THRESHOLD_POSITIVE = 0.45         # Nilai default kepatuhan umum
+CONF_THRESHOLD_NEGATIVE = 0.35         # Pelanggaran (Tanpa Helm/Rompi) sensitif di 35% agar responsif di CCTV dan webcam
 CONF_THRESHOLD_PERSON = 0.45
 CONF_THRESHOLD_ITEM = 0.45
 

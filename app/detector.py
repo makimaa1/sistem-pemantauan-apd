@@ -17,10 +17,12 @@ from ultralytics import YOLO
 from app.config import (
     BEST_MODEL_PATH,
     CAPTURES_DIR,
+    CONF_THRESHOLD_HELMET_POSITIVE,
     CONF_THRESHOLD_ITEM,
     CONF_THRESHOLD_NEGATIVE,
     CONF_THRESHOLD_PERSON,
     CONF_THRESHOLD_POSITIVE,
+    CONF_THRESHOLD_VEST_POSITIVE,
     EXPLICIT_NEGATIVE_KEYWORDS,
     FALLBACK_MODEL_PATH,
     HELMET_POSITIVE_KEYWORDS,
@@ -348,24 +350,27 @@ class VideoStreamManager:
                         "type": v_type,
                         "conf": conf,
                     })
-                elif is_pos and conf >= CONF_THRESHOLD_POSITIVE:
-                    display_label = "Helm" if any(h in name for h in HELMET_POSITIVE_KEYWORDS) else "Rompi"
-                    detections.append({
-                        "box": xyxy,
-                        "label": f"{display_label} {int(conf * 100)}%",
-                        "color": COLOR_GREEN,
-                    })
+                elif is_pos:
+                    is_helm = any(h in name for h in HELMET_POSITIVE_KEYWORDS)
+                    req_conf = CONF_THRESHOLD_HELMET_POSITIVE if is_helm else CONF_THRESHOLD_VEST_POSITIVE
+                    if conf >= req_conf:
+                        display_label = "Helm" if is_helm else "Rompi"
+                        detections.append({
+                            "box": xyxy,
+                            "label": f"{display_label} {int(conf * 100)}%",
+                            "color": COLOR_GREEN,
+                        })
 
         # Mode B: Model person + APD positif
         elif self.detection_mode == MODE_BODY_ESTIMATION:
             persons = [b for b in raw_boxes if "person" in b["name"] and b["conf"] >= CONF_THRESHOLD_PERSON]
             helmets = [
                 b for b in raw_boxes
-                if any(h in b["name"] for h in HELMET_POSITIVE_KEYWORDS) and b["conf"] >= CONF_THRESHOLD_ITEM
+                if any(h in b["name"] for h in HELMET_POSITIVE_KEYWORDS) and b["conf"] >= CONF_THRESHOLD_HELMET_POSITIVE
             ]
             vests = [
                 b for b in raw_boxes
-                if any(v in b["name"] for v in VEST_POSITIVE_KEYWORDS) and b["conf"] >= CONF_THRESHOLD_ITEM
+                if any(v in b["name"] for v in VEST_POSITIVE_KEYWORDS) and b["conf"] >= CONF_THRESHOLD_VEST_POSITIVE
             ]
 
             # Render item APD yang terdeteksi
