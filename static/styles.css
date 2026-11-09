@@ -38,6 +38,7 @@ body {
   color: var(--text-main);
   line-height: 1.4;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 .mono-text {
@@ -111,19 +112,22 @@ body {
 
 /* Main Container */
 .main-container {
+  width: 100%;
   max-width: 1680px;
   margin: 0 auto;
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  box-sizing: border-box;
 }
 
 /* Metrics Grid */
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
+  width: 100%;
 }
 
 .metric-card {
@@ -134,6 +138,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .metric-card.card-helmet {
@@ -171,9 +176,10 @@ body {
 /* Workspace Grid */
 .workspace-grid {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  width: 100%;
 }
 
 .panel {
@@ -181,6 +187,7 @@ body {
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: 14px;
+  min-width: 0;
 }
 
 /* Video Monitor Panel */
@@ -244,14 +251,35 @@ body {
 }
 
 .table-scroll-container {
-  max-height: 440px;
+  max-height: 520px;
   overflow-y: auto;
+  overflow-x: hidden;
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--radius);
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 #F8FAFC;
+}
+
+.table-scroll-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.table-scroll-container::-webkit-scrollbar-track {
+  background: #F8FAFC;
+}
+
+.table-scroll-container::-webkit-scrollbar-thumb {
+  background-color: #CBD5E1;
+  border-radius: 3px;
+}
+
+.table-scroll-container::-webkit-scrollbar-thumb:hover {
+  background-color: #94A3B8;
 }
 
 .data-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;
@@ -261,7 +289,7 @@ body {
   background-color: #F8FAFC;
   color: var(--text-secondary);
   font-weight: 600;
-  padding: 8px 10px;
+  padding: 9px 10px;
   border-bottom: 1px solid var(--border-color);
   position: sticky;
   top: 0;
@@ -272,6 +300,29 @@ body {
   padding: 8px 10px;
   border-bottom: 1px solid #E2E8F0;
   vertical-align: middle;
+}
+
+.data-table th:nth-child(1),
+.data-table td:nth-child(1) {
+  width: 33%;
+  white-space: nowrap;
+}
+
+.data-table th:nth-child(2),
+.data-table td:nth-child(2) {
+  width: 35%;
+}
+
+.data-table th:nth-child(3),
+.data-table td:nth-child(3) {
+  width: 16%;
+  text-align: center;
+}
+
+.data-table th:nth-child(4),
+.data-table td:nth-child(4) {
+  width: 16%;
+  text-align: center;
 }
 
 .data-table tbody tr:hover {
