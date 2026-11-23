@@ -161,18 +161,36 @@ python run.py
 Buka peramban (browser) dan akses alamat:
 👉 **[http://127.0.0.1:8000](http://127.0.0.1:8000)**
 
+### 6. Kredensial Akun Login Sistem (Multi-Role)
+
+Aplikasi dilengkapi sistem pemisahan hak akses berbasis peran (*Role-Based Access Control*). Gunakan akun demo berikut untuk masuk ke ruang kontrol:
+
+| Username | Password | Peran (*Role*) | Nama Pengguna / Profil | Hak Akses Utama |
+| :--- | :---: | :---: | :--- | :--- |
+| **`admin`** | `123` | **Admin (Pengawas K3)** | Administrator K3 | Kendali penuh video CCTV & Webcam, ekspor Excel (CSV), hapus riwayat (satuan & semua). |
+| **`agung`** | `123` | **Staff (Pihak Terlanggar)** | Sofyan Agung *(Pelaksana Lapangan)* | Akses peninjauan insiden, pengisian Berita Acara / hak jawab klarifikasi APD, ekspor laporan. |
+| **`abid`** | `123` | **Staff (Pihak Terlanggar)** | Abid *(Teknisi Proyek)* | Akses peninjauan insiden, pengisian Berita Acara / hak jawab klarifikasi APD, ekspor laporan. |
+| **`jeremy`** | `123` | **Staff (Pihak Terlanggar)** | Jeremy *(Koordinator Pekerja)* | Akses peninjauan insiden, pengisian Berita Acara / hak jawab klarifikasi APD, ekspor laporan. |
+| **`staff`** | `123` | **Staff (Pihak Terlanggar)** | Staff Lapangan *(Pekerja Umum)* | Akses peninjauan insiden dan penyampaian klarifikasi kondisi lapangan. |
+
+> **Catatan**: Semua akun menggunakan kata sandi bawaan yang sama: **`123`**. Saat login sebagai akun staf tertentu, nama pada Berita Acara konfirmasi pelanggaran akan terisi secara otomatis sesuai identitas akun yang aktif.
+
+
 ---
 
 ## 🖥 Panduan Penggunaan Antarmuka
 
 | Tombol / Fitur | Aksi & Kegunaan |
 | :--- | :--- |
-| **Putar Video Sampel** | Memutar langsung video rekaman proyek bawaan (`sample_konstruksi.mp4`) untuk simulasi CCTV instan. |
-| **Unggah Rekaman MP4** | Membuka dialog pemilih file untuk memuat rekaman video MP4 dari folder `static/uploads/` atau dari komputer Anda. |
-| **Gunakan Webcam** | Mengaktifkan kamera laptop/perangkat untuk mendeteksi orang di depan laptop secara langsung. |
-| **Hentikan** | Memutus pembacaan video/kamera dan mengembalikan status sistem ke mode `SIAGA`. |
-| **Tombol "Bukti" (di Tabel)** | Membuka jendela pop-up modal yang menampilkan foto bukti pelanggaran ukuran penuh beserta waktu dan nilai akurasinya. |
-| **Bersihkan Riwayat** | Menghapus seluruh log di database SQLite dan membersihkan file foto tangkapan layar untuk memulai sesi baru dari angka nol. |
+| **Putar Video Sampel** | Memutar langsung video rekaman proyek bawaan (`sample_konstruksi.mp4`) untuk simulasi CCTV instan *(Khusus Admin)*. |
+| **Unggah Rekaman MP4** | Membuka dialog pemilih file untuk memuat rekaman video MP4 dari folder `static/uploads/` atau dari komputer Anda *(Khusus Admin)*. |
+| **Gunakan Webcam** | Mengaktifkan kamera laptop/perangkat untuk mendeteksi orang di depan laptop secara langsung *(Khusus Admin)*. |
+| **Hentikan** | Memutus pembacaan video/kamera dan mengembalikan status sistem ke mode `SIAGA` *(Khusus Admin)*. |
+| **Detail & Konfirmasi (di Tabel)** | Membuka jendela pop-up **Berita Acara Forensik K3** yang menampilkan foto bukti beresolusi tinggi, evaluasi status helm & rompi, serta form hak jawab/klarifikasi bagi pekerja. |
+| **Ekspor Excel (CSV)** | Mengunduh berkas laporan rekap seluruh insiden, nama pihak terlanggar, akurasi deteksi, dan status klarifikasi yang kompatibel langsung dengan Microsoft Excel. |
+| **Tombol Hapus (Satuan)** | Menghapus satu rekaman insiden tertentu di baris tabel beserta file foto tangkapan layarnya di sistem *(Khusus Admin)*. |
+| **Hapus Semua Riwayat** | Menghapus seluruh riwayat insiden di database SQLite dan membersihkan seluruh folder tangkapan layar untuk memulai sesi baru dari nol *(Khusus Admin)*. |
+| **Keluar (Logout)** | Mengakhiri sesi login saat ini dan kembali ke layar autentikasi untuk beralih peran antar pengguna. |
 
 ---
 
@@ -180,20 +198,26 @@ Buka peramban (browser) dan akses alamat:
 
 Berikut urutan langkah yang disarankan saat mempresentasikan proyek ini di hadapan dosen dan teman sekelas:
 
-1. **Pembukaan**: Tunjukkan antarmuka awal yang bersih. Jelaskan peran sistem sebagai ruang kontrol pengawas K3 proyek konstruksi.
-2. **Skenario Pelanggaran K3 (Video 1 - Area Proyek)**:
+1. **Autentikasi & Pemisahan Peran**:
+   - Buka `http://127.0.0.1:8000`. Tunjukkan tampilan login resmi K3.
+   - Masuk menggunakan akun **`admin`** (password: `123`) untuk menunjukkan mode kendali penuh operator.
+2. **Skenario Pelanggaran K3 (Video Area Konstruksi)**:
    - Klik tombol **"Putar Video Sampel"**.
    - Sorot bahwa pekerja yang patuh helm dan rompi diberi **kotak hijau**, sedangkan pelanggar diberi **kotak merah**.
-   - Tunjukkan angka metrik **"Total Insiden"**, **"Pelanggaran Tanpa Helm"**, dan **"Pelanggaran Tanpa Rompi"** yang bertambah otomatis.
-   - Klik salah satu tombol **"Bukti"** di baris tabel sebelah kanan untuk memperlihatkan foto tangkapan layar.
-3. **Skenario Kepatuhan Penuh (Video 2 - Area Industri)**:
-   - Klik tombol **"Unggah Rekaman MP4"**, pilih `sample_ppe_walkway.mp4` di folder `static/uploads/`.
-   - Tunjukkan bahwa seluruh pekerja tertib ditandai dengan kotak hijau (akurasi > 85%) dan tidak ada pelanggaran palsu yang tercatat.
-4. **Skenario Pengawasan Langsung (Webcam)**:
-   - Klik tombol **"Gunakan Webcam"**.
-   - Berdirilah di depan laptop (jarak ~50 cm - 1 meter agar dada/baju terlihat). Tunjukkan bahwa tanpa helm dan tanpa rompi, sistem langsung menandai diri Anda dengan kotak merah pelanggaran secara *real-time*.
-5. **Fitur Reset**:
-   - Klik **"Bersihkan Riwayat"** untuk menunjukkan kemudahan pengaturan ulang sistem sebelum siklus pemantauan berikutnya dimulai.
+   - Tunjukkan angka metrik **"Total Pelanggaran"**, **"Tanpa Helm"**, **"Tanpa Rompi"**, dan **"Menunggu Konfirmasi"** yang bertambah otomatis.
+3. **Skenario Berita Acara & Hak Jawab Pekerja**:
+   - Klik tombol **"Detail & Konfirmasi"** pada salah satu baris insiden.
+   - Perlihatkan bingkai **Forensik CCTV** (lengkap dengan HUD, tingkat keyakinan, dan evaluasi komponen helm/rompi).
+   - Masukkan pernyataan atau sanggahan (misal: *Bantahan / Klarifikasi: Tali helm patah dan sedang diganti*). Klik **"Simpan Berita Acara"**.
+   - Tunjukkan bahwa status di tabel langsung berubah menjadi *Bantahan / Klarifikasi* secara *real-time*.
+4. **Skenario Demonstrasi Peran Staff (Pihak Terlanggar)**:
+   - Klik tombol **"Keluar"** di header, lalu login menggunakan akun **`agung`** / **`abid`** / **`jeremy`** (password: `123`).
+   - Tunjukkan bahwa kontrol kamera disembunyikan/dinonaktifkan bagi staf (hanya bisa memantau), dan nama pada Berita Acara otomatis terisi sesuai identitas akun staf tersebut.
+5. **Ekspor Laporan Rekap K3 (Excel)**:
+   - Klik tombol **"Ekspor Excel (CSV)"**. Buka file yang terunduh dan tunjukkan kepada dosen bahwa laporan rekap terisi lengkap dengan rincian pelanggaran, nama pihak terlanggar, dan isi klarifikasinya.
+6. **Penghapusan Riwayat (Satuan & Reset Total)**:
+   - Login kembali sebagai **`admin`**.
+   - Tunjukkan tombol **"Hapus"** pada satu baris untuk menghapus insiden individual, serta tombol **"Hapus Semua Riwayat"** untuk mereset seluruh database sebelum sesi selesai.
 
 ---
 
@@ -214,17 +238,6 @@ Berikut urutan langkah yang disarankan saat mempresentasikan proyek ini di hadap
 
 ---
 
-## 👥 Anggota Tim Pengembang
-
-**Program Studi Teknik Informatika - Universitas Pamulang**  
-Mata Kuliah: **Manajemen Proyek Informatika** (Semester 7)
-
-| No | Nama Mahasiswa | NIM | Peran / Kontribusi |
-| :-: | :--- | :---: | :--- |
-| 1 | [Nama Mahasiswa 1] | [NIM 1] | *Project Manager & Backend Architect* |
-| 2 | [Nama Mahasiswa 2] | [NIM 2] | *Computer Vision & Model Engineer* |
-| 3 | [Nama Mahasiswa 3] | [NIM 3] | *Frontend & UI/UX Developer* |
-| 4 | [Nama Mahasiswa 4] | [NIM 4] | *Database & Quality Assurance / Testing* |
 
 ---
 

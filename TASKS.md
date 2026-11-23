@@ -19,3 +19,12 @@ Kerjakan proyek secara berurutan per fase. Jangan melompat ke fase berikutnya se
   1. Buat `static/styles.css`, `templates/index.html`, dan `static/app.js` sesuai aturan ketat di `UI_SPEC.md` (nol CDN, nol emoji, tata letak responsif layar laptop, optimasi update DOM tabel agar tidak mereset scroll, serta modal preview bukti foto).
   2. Buat `README.md` ringkas berbahasa Indonesia yang menjelaskan cara menjalankan server (`uvicorn app.main:app --reload`) dan cara menaruh file `models/best.pt`.
   3. **Verifikasi Akhir**: Jalankan server Uvicorn, pastikan tidak ada syntax error maupun runtime warning, lalu tandai seluruh checklist selesai.
+
+- [x] **Phase 5: Sistem Multi-Role Login, Berita Acara Konfirmasi K3, & Ekspor Laporan Excel**
+  1. Tambahkan sistem autentikasi 2-role (`admin` dan `staff`) dengan akun demo (`admin`, `agung`, `abid`, `jeremy`, `staff` dengan password `123`).
+  2. Tambahkan kolom dan fungsi konfirmasi pelanggaran pihak terlanggar di `app/database.py` dan endpoint `POST /api/violations/{id}/confirm`.
+  3. Tambahkan fitur hapus rekaman insiden satuan (`DELETE /api/logs/{id}`) dan hapus keseluruhan (`DELETE /api/logs`) khusus role Admin.
+  4. Tambahkan endpoint ekspor laporan CSV berformat UTF-8 BOM (`GET /api/reports/export-csv`) yang langsung kompatibel dengan Microsoft Excel.
+  5. Perbarui antarmuka dengan format Berita Acara Forensik K3 resmi, HUD CCTV, dan evaluasi kepatuhan komponen helm & rompi.
+  6. Dokumentasikan daftar akun dan panduan demonstrasi lengkap di `README.md`.
+

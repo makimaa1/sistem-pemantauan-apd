@@ -1,19 +1,118 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistem Pemantauan Kepatuhan APD</title>
+  <title>Sistem Pemantauan Kepatuhan APD - Ruang Kontrol K3</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
+
 <body>
 
-  <!-- Header Navigasi -->
+  <!-- Modal / Overlay Login Akun & Pemisah Peran (Desain Enterprise K3) -->
+  <div id="loginOverlay" class="login-overlay show" aria-hidden="false">
+    <div class="login-card">
+
+      <!-- Header Kartu Login -->
+      <div class="login-card-header">
+        <div class="login-brand">
+          <div class="login-logo-mark">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </div>
+          <div class="login-brand-text">
+            <span class="login-brand-badge">SISTEM K3 ENTERPRISE</span>
+            <h2 class="login-title">PEMASTIAN KEPATUHAN APD</h2>
+            <p class="login-subtitle">Laboratorium Komputasi Visual &bull; Universitas Pamulang</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Security Status Bar -->
+      <div class="login-security-bar">
+        <span class="security-dot"></span>
+        <span class="security-text">Autentikasi Terenkripsi &bull; YOLOv8 AI Engine Online</span>
+      </div>
+
+      <!-- Form Login Kredensial -->
+      <form id="formLogin" class="login-form">
+        <div class="form-group">
+          <label for="loginUsername" class="form-label">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            ID Pengguna / Username:
+          </label>
+          <div class="input-with-icon">
+            <input type="text" id="loginUsername" class="form-input" placeholder="admin / agung / abid / jeremy / staff"
+              required autocomplete="username">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="loginPassword" class="form-label">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            Kata Sandi (Password):
+          </label>
+          <div class="input-with-icon">
+            <input type="password" id="loginPassword" class="form-input"
+              placeholder="Masukkan kata sandi (default: 123)" required autocomplete="current-password">
+          </div>
+        </div>
+
+        <div id="loginError" class="login-error-msg" style="display: none;"></div>
+
+        <button type="submit" id="btnSubmitLogin" class="btn btn-primary btn-block btn-login-submit">
+          <span>Masuk ke Ruang Kontrol</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </button>
+      </form>
+
+    </div>
+  </div>
+
+  <!-- Header Navigasi Industrial HSE -->
   <header class="header-bar">
     <div class="header-left">
-      <h1 class="app-title">SISTEM PEMANTAUAN KEPATUHAN APD</h1>
-      <span class="app-subtitle">Unit Pengawasan K3 Proyek</span>
+      <div class="logo-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      </div>
+      <div class="title-group">
+        <h1 class="app-title">SISTEM PEMANTAUAN KEPATUHAN APD</h1>
+        <span class="app-subtitle">Unit Pengawasan K3 Proyek &bull; Program Studi Teknik Informatika Universitas
+          Pamulang</span>
+      </div>
     </div>
+
+    <!-- Info Akun yang Sedang Login & Tombol Keluar -->
+    <div class="header-center">
+      <div class="user-profile-badge">
+        <span class="user-role-tag" id="headerUserRole">ADMIN</span>
+        <span class="user-name-text" id="headerUserName">Administrator K3</span>
+        <button type="button" id="btnLogout" class="btn btn-sm btn-logout" title="Keluar dan ganti akun">
+          Keluar
+        </button>
+      </div>
+    </div>
+
     <div class="header-right">
       <div class="status-indicator">
         <span id="cameraStatusDot" class="status-dot dot-inactive"></span>
@@ -30,53 +129,125 @@
     </div>
   </header>
 
+  <!-- Banner Pemberitahuan Peran (Contextual Guidance) -->
+  <div id="roleContextBanner" class="role-context-banner role-admin">
+    <div class="banner-inner">
+      <span class="banner-badge" id="bannerBadge">MODE ADMIN K3</span>
+      <span class="banner-desc" id="bannerDesc">
+        Anda memiliki kendali penuh atas umpan kamera CCTV, pengawasan waktu nyata, peninjauan konfirmasi pekerja,
+        penghapusan riwayat, dan ekspor laporan insiden.
+      </span>
+    </div>
+  </div>
+
   <!-- Kontainer Utama -->
   <main class="main-container">
 
-    <!-- Baris Metrik Statistik -->
+    <!-- Baris Metrik Statistik Industrial -->
     <section class="metrics-grid">
-      <div class="metric-card">
-        <span class="metric-label">Sumber Input Aktif</span>
+      <div class="metric-card card-source">
+        <span class="metric-label">Sumber Video Aktif</span>
         <span id="metricSource" class="metric-value metric-source">Belum Dipilih</span>
       </div>
-      <div class="metric-card">
-        <span class="metric-label">Total Insiden Tercatat</span>
+      <div class="metric-card card-total">
+        <span class="metric-label">Total Pelanggaran</span>
         <span id="metricTotal" class="metric-value mono-text">0</span>
       </div>
       <div class="metric-card card-helmet">
-        <span class="metric-label">Pelanggaran Tanpa Helm</span>
+        <span class="metric-label">Tanpa Helm</span>
         <span id="metricHelmet" class="metric-value mono-text">0</span>
       </div>
       <div class="metric-card card-vest">
-        <span class="metric-label">Pelanggaran Tanpa Rompi</span>
+        <span class="metric-label">Tanpa Rompi</span>
         <span id="metricVest" class="metric-value mono-text">0</span>
+      </div>
+      <div class="metric-card card-pending">
+        <span class="metric-label">Menunggu Konfirmasi</span>
+        <span id="metricPending" class="metric-value mono-text">0</span>
       </div>
     </section>
 
     <!-- Area Kerja Dua Kolom -->
     <div class="workspace-grid">
 
-      <!-- Kolom Kiri: Layar Video & Kontrol -->
+      <!-- Kolom Kiri: Layar Video & Bilah Kontrol -->
       <section class="panel video-panel">
-        <div class="controls-toolbar">
+        <div class="panel-header-sub">
+          <span class="panel-tag">PANEL MONITOR CCTV</span>
+          <span id="streamResolutionInfo" class="mono-text sub-info">Resolusi: Siaga</span>
+        </div>
+
+        <!-- Bilah Kontrol Sumber (Hanya Aktif di Mode Admin) -->
+        <div id="adminVideoControls" class="controls-toolbar">
           <input type="file" id="videoFileInput" accept=".mp4,.avi,.mov" style="display: none;">
           <button type="button" id="btnUpload" class="btn btn-primary">Unggah Rekaman MP4</button>
           <button type="button" id="btnSample" class="btn btn-secondary">Putar Video Sampel</button>
           <button type="button" id="btnWebcam" class="btn btn-secondary">Gunakan Webcam</button>
           <button type="button" id="btnStop" class="btn btn-danger">Hentikan</button>
         </div>
+
+        <!-- Pesan Penjelasan Khusus Mode Staff -->
+        <div id="staffVideoInfo" class="staff-info-notice" style="display: none;">
+          Mode Staff: Pemantauan kamera dikendalikan oleh Operator HSE. Klik tombol "Detail &amp; Konfirmasi" pada tabel
+          riwayat di sebelah kanan untuk meninjau rekaman insiden dan menyampaikan klarifikasi Anda.
+        </div>
+
         <div id="controlError" class="control-error-msg"></div>
 
         <div class="video-wrapper">
           <img id="videoStream" src="/video_feed" alt="Video Pemantauan APD">
         </div>
+
+        <div class="stream-footer-info">
+          <span class="legend-item"><span class="legend-box box-green"></span> APD Lengkap (Patuh)</span>
+          <span class="legend-item"><span class="legend-box box-red"></span> Pelanggaran APD (Tanpa Helm / Rompi)</span>
+          <span class="legend-item"><span class="legend-box box-yellow"></span> Fallback COCO (Siaga Model)</span>
+        </div>
       </section>
 
-      <!-- Kolom Kanan: Tabel Riwayat Pelanggaran -->
+      <!-- Kolom Kanan: Tabel Riwayat & Tindak Lanjut Konfirmasi -->
       <section class="panel table-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Riwayat Pelanggaran Terbaru</h2>
-          <button type="button" id="btnClearLogs" class="btn btn-sm btn-outline">Bersihkan Riwayat</button>
+          <div>
+            <h2 class="panel-title">Riwayat Insiden &amp; Konfirmasi</h2>
+            <p class="panel-subtitle">Verifikasi kepatuhan APD dan tanggapan pihak terlanggar</p>
+          </div>
+          <div class="panel-actions">
+            <a href="/api/reports/export-csv" id="btnExport" class="btn btn-sm btn-export" download>
+              Ekspor Excel (CSV)
+            </a>
+            <button type="button" id="btnClearLogs" class="btn btn-sm btn-danger-outline"
+              title="Hapus seluruh riwayat sekaligus">
+              Hapus Semua Riwayat
+            </button>
+          </div>
+        </div>
+
+        <!-- Bilah Filter Cepat -->
+        <div class="filter-toolbar">
+          <div class="filter-item">
+            <label for="filterStatus" class="filter-label">Status Konfirmasi:</label>
+            <select id="filterStatus" class="form-select filter-select">
+              <option value="Semua">Semua Status</option>
+              <option value="Menunggu Konfirmasi">Menunggu Konfirmasi</option>
+              <option value="Dikonfirmasi (Mengakui)">Dikonfirmasi (Mengakui)</option>
+              <option value="Bantahan / Klarifikasi">Bantahan / Klarifikasi</option>
+              <option value="Dibatalkan Admin">Dibatalkan Admin</option>
+            </select>
+          </div>
+
+          <div class="filter-item">
+            <label for="filterWorker" class="filter-label">Pihak Terlanggar:</label>
+            <select id="filterWorker" class="form-select filter-select">
+              <option value="">Semua Pekerja</option>
+              <option value="Sofyan Agung">Sofyan Agung</option>
+              <option value="Agung">Agung</option>
+              <option value="Abid">Abid</option>
+              <option value="Jeremy">Jeremy</option>
+              <option value="Staff Lapangan">Staff Lapangan</option>
+              <option value="Pekerja Lapangan">Pekerja Lapangan</option>
+            </select>
+          </div>
         </div>
 
         <div class="table-scroll-container">
@@ -84,14 +255,15 @@
             <thead>
               <tr>
                 <th>Waktu</th>
-                <th>Jenis Pelanggaran</th>
-                <th>Akurasi</th>
-                <th>Aksi</th>
+                <th>Pekerja</th>
+                <th>Rincian Pelanggaran</th>
+                <th>Status Konfirmasi</th>
+                <th style="text-align: right;">Aksi</th>
               </tr>
             </thead>
             <tbody id="logsTableBody">
               <tr>
-                <td colspan="4" class="empty-table-msg">Belum ada catatan pelanggaran.</td>
+                <td colspan="5" class="empty-table-msg">Belum ada catatan pelanggaran.</td>
               </tr>
             </tbody>
           </table>
@@ -101,43 +273,211 @@
     </div>
   </main>
 
-  <!-- Modal Pratinjau Bukti Foto -->
+  <!-- Modal Forensik Bukti Foto & Lembar Konfirmasi K3 (Mewah & Profesional) -->
   <div id="evidenceModal" class="modal-overlay" aria-hidden="true">
-    <div class="modal-box">
+    <div class="modal-box modal-xl">
+
+      <!-- Header Dokumen Berita Acara -->
       <div class="modal-header">
-        <h3 class="modal-title">Bukti Tangkapan Layar Pelanggaran</h3>
-        <button type="button" id="btnModalClose" class="modal-close-btn">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="modal-image-wrapper">
-          <img id="modalImage" src="" alt="Bukti Pelanggaran">
-        </div>
-        <div class="modal-meta-grid">
-          <div class="meta-item">
-            <span class="meta-label">Waktu Kejadian</span>
-            <span id="modalMetaTime" class="meta-value mono-text">-</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">Sumber Video</span>
-            <span id="modalMetaSource" class="meta-value">-</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">Jenis Pelanggaran</span>
-            <span id="modalMetaType" class="meta-value">-</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">Tingkat Keyakinan</span>
-            <span id="modalMetaConf" class="meta-value mono-text">-</span>
+        <div class="modal-header-doc">
+          <div class="doc-badge">DOKUMEN RESMI K3</div>
+          <div>
+            <h3 class="modal-title">BERITA ACARA VERIFIKASI PELANGGARAN APD</h3>
+            <div class="modal-doc-meta">
+              <span id="modalIncidentId" class="mono-text incident-code">REG: K3-APD-000</span>
+              <span class="meta-dot-sep">&bull;</span>
+              <span id="modalStatusHeaderBadge" class="status-badge badge-pending">Menunggu Verifikasi</span>
+            </div>
           </div>
         </div>
+        <button type="button" id="btnModalClose" class="modal-close-btn" aria-label="Tutup">&times;</button>
       </div>
+
+      <div class="modal-body-split">
+
+        <!-- Sisi Kiri: CCTV Forensic Viewport & Breakdown Indikator -->
+        <div class="modal-image-col">
+          <div class="cctv-forensic-frame">
+            <!-- CCTV HUD Overlays -->
+            <div class="cctv-hud-top">
+              <span class="cctv-hud-rec">
+                <span class="hud-rec-dot"></span>
+                <span id="modalHudSource">CAM-01 CCTV PROYEK</span>
+              </span>
+              <span class="cctv-hud-conf mono-text" id="modalHudConf">CONF: 0%</span>
+            </div>
+
+            <!-- Corner Reticle Brackets -->
+            <div class="hud-corner corner-tl"></div>
+            <div class="hud-corner corner-tr"></div>
+            <div class="hud-corner corner-bl"></div>
+            <div class="hud-corner corner-br"></div>
+
+            <div class="modal-image-wrapper">
+              <img id="modalImage" src="" alt="Bukti Pelanggaran">
+            </div>
+
+            <div class="cctv-hud-bottom">
+              <span class="mono-text" id="modalHudTime">2026-11-23 00:00:00</span>
+              <span class="mono-text">AI OBJECT BOUNDING BOX</span>
+            </div>
+          </div>
+
+          <!-- Utility Bar Foto -->
+          <div class="evidence-photo-actions">
+            <a id="btnOpenFullImage" href="#" target="_blank" class="btn btn-sm btn-secondary btn-fullphoto"
+              rel="noopener noreferrer">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 3h6v6" />
+                <path d="M10 14 21 3" />
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+              </svg>
+              Buka Gambar Ukuran Asli
+            </a>
+            <span class="resolution-tag mono-text">FORMAT: JPEG ANNOTATED</span>
+          </div>
+
+          <!-- Breakdown Evaluasi APD K3 -->
+          <div class="forensic-meta-panel">
+            <h5 class="forensic-section-heading">HASIL EVALUASI KOMPONEN APD</h5>
+
+            <div class="forensic-check-grid">
+              <!-- Komponen Helm -->
+              <div class="check-card" id="checkCardHelmet">
+                <div class="check-card-header">
+                  <span class="check-icon" id="checkIconHelmet"></span>
+                  <span class="check-title">Helm Proyek (Hardhat)</span>
+                </div>
+                <span class="check-status-val" id="checkValHelmet">Tidak Terdeteksi</span>
+                <span class="check-desc">Area kepala terbuka / tanpa pelindung</span>
+              </div>
+
+              <!-- Komponen Rompi -->
+              <div class="check-card" id="checkCardVest">
+                <div class="check-card-header">
+                  <span class="check-icon" id="checkIconVest"></span>
+                  <span class="check-title">Rompi Keselamatan (Vest)</span>
+                </div>
+                <span class="check-status-val" id="checkValVest">Tidak Terdeteksi</span>
+                <span class="check-desc">Area torso tanpa rompi reflektif</span>
+              </div>
+            </div>
+
+            <div class="forensic-details-table">
+              <div class="detail-row">
+                <span class="detail-label">Waktu Tangkapan:</span>
+                <span id="modalMetaTime" class="detail-val mono-text">-</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Sumber Video:</span>
+                <span id="modalMetaSource" class="detail-val">-</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Pihak Terlapor:</span>
+                <span id="modalMetaWorker" class="detail-val font-semibold">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sisi Kanan: Lembar Formulir Tanggapan & Klarifikasi Resmi -->
+        <div class="modal-form-col">
+          <div class="confirmation-box">
+
+            <div class="form-official-header">
+              <h4 class="form-section-title">Lembar Hak Jawab &amp; Klarifikasi</h4>
+              <p class="form-section-desc">
+                Sesuai standar operasional K3, pihak terlanggar diberikan hak menyampaikan konfirmasi atau sanggahan
+                teknis kondisi lapangan sebelum data diverifikasi final.
+              </p>
+            </div>
+
+            <form id="formConfirmViolation" class="confirmation-form">
+              <input type="hidden" id="formViolationId" value="">
+
+              <div class="form-group">
+                <label for="formWorkerName" class="form-label">
+                  Nama Pekerja / Pihak Terlanggar:
+                </label>
+                <input type="text" id="formWorkerName" class="form-input" placeholder="Nama pihak yang terekam kamera"
+                  required>
+              </div>
+
+              <div class="form-group">
+                <label for="formConfirmStatus" class="form-label">
+                  Sikap &amp; Pernyataan Konfirmasi:
+                </label>
+                <select id="formConfirmStatus" class="form-select" required>
+                  <option value="Dikonfirmasi (Mengakui)">Dikonfirmasi (Mengakui Tidak Menggunakan APD)</option>
+                  <option value="Bantahan / Klarifikasi">Bantahan / Klarifikasi (Ada Sanggahan Teknis)</option>
+                  <option value="Dibatalkan Admin">Dibatalkan Admin (Anomali AI / Bukan Pelanggaran)</option>
+                  <option value="Menunggu Konfirmasi">Kembalikan ke Menunggu Konfirmasi</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="formClarification" class="form-label">
+                  Uraian Penjelasan / Keterangan Lapangan:
+                </label>
+                <textarea id="formClarification" class="form-textarea" rows="4"
+                  placeholder="Jelaskan kondisi riil saat rekaman diambil (misal: Sedang berada di luar zona bahaya aktif, helm terlepas akibat terkena material ringan dan langsung dipakai kembali, dll.)"></textarea>
+              </div>
+
+              <div id="formStatusNotice" class="form-notice" style="display: none;"></div>
+
+              <div class="form-actions">
+                <button type="submit" id="btnSubmitConfirm" class="btn btn-primary btn-save-confirm">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                    <polyline points="17 21 17 13 7 13 7 21" />
+                    <polyline points="7 3 7 8 15 8" />
+                  </svg>
+                  <span>Simpan Berita Acara</span>
+                </button>
+              </div>
+            </form>
+
+            <!-- Audit Trail & Riwayat Konfirmasi Sebelumnya -->
+            <div class="confirmed-summary-box" id="confirmedSummaryBox" style="display: none;">
+              <div class="audit-header">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+                <span>CATATAN VERIFIKASI TERSIMPAN</span>
+              </div>
+              <div class="summary-line">
+                <span class="summary-label">Status Resmi:</span>
+                <span id="summaryStatusBadge" class="status-badge badge-pending">Menunggu</span>
+              </div>
+              <div class="summary-line">
+                <span class="summary-label">Waktu Dicatat:</span>
+                <span id="summaryConfirmedAt" class="mono-text">-</span>
+              </div>
+              <div class="summary-line line-clarification">
+                <span class="summary-label">Klarifikasi:</span>
+                <p id="summaryClarificationText" class="summary-clarification">-</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
       <div class="modal-footer">
-        <button type="button" id="btnModalCloseFooter" class="btn btn-secondary">Tutup</button>
+        <button type="button" id="btnModalCloseFooter" class="btn btn-secondary">Tutup Dokumen</button>
       </div>
     </div>
   </div>
 
+  <!-- Toast Notifikasi Ringan -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
   <script src="/static/app.js"></script>
 </body>
-</html>
 
+</html>

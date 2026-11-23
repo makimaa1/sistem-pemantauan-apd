@@ -1,21 +1,34 @@
 """
 Aplikasi Utama FastAPI untuk Sistem Pemantauan Kepatuhan APD.
-Menyediakan route MJPEG streaming, REST API kontrol, dan antarmuka web.
+Menyediakan route MJPEG streaming, REST API kontrol, sistem konfirmasi pelanggaran,
+ekspor laporan CSV kompatibel Excel, dan antarmuka web.
 """
 
 import asyncio
 from contextlib import asynccontextmanager
+import csv
+from datetime import datetime
+import io
 from pathlib import Path
 import shutil
+from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 
 from app.config import STATIC_DIR, TEMPLATES_DIR, UPLOADS_DIR
-from app.database import clear_all_violations, get_recent_violations, init_db
+from app.database import (
+    clear_all_violations,
+    delete_violation_by_id,
+    get_all_violations_for_export,
+    get_recent_violations,
+    get_violation_by_id,
+    init_db,
+    update_violation_confirmation,
+)
 from app.detector import VideoStreamManager
 
 # Inisialisasi Single Instance Video Stream Manager & Shutdown Signal
@@ -23,9 +36,30 @@ stream_manager = VideoStreamManager()
 server_shutdown_event = asyncio.Event()
 
 
+# Database pengguna statis untuk demonstrasi role (Kata sandi: 123)
+USERS_DB = {
+    "admin": {"password": "123", "role": "admin", "name": "Administrator K3"},
+    "staff": {"password": "123", "role": "staff", "name": "Staff Lapangan"},
+    "agung": {"password": "123", "role": "staff", "name": "Sofyan Agung"},
+    "abid": {"password": "123", "role": "staff", "name": "Abid"},
+    "jeremy": {"password": "123", "role": "staff", "name": "Jeremy"},
+}
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class ConfirmationRequest(BaseModel):
+    status: str
+    clarification: str = ""
+    worker_name: Optional[str] = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Inisialisasi Database SQLite WAL
+    # Startup: Inisialisasi Database SQLite WAL & Migrasi
     server_shutdown_event.clear()
     init_db()
     try:
@@ -142,10 +176,135 @@ async def get_status():
 
 
 @app.get("/api/logs")
-async def get_logs(limit: int = 50):
-    """Mengembalikan riwayat pelanggaran terbaru."""
-    items = get_recent_violations(limit=limit)
+async def get_logs(
+    limit: int = 50,
+    worker_name: Optional[str] = None,
+    status: Optional[str] = None,
+):
+    """Mengembalikan riwayat pelanggaran terbaru dengan filter."""
+    items = get_recent_violations(limit=limit, worker_name=worker_name, status=status)
     return {"items": items}
+
+
+@app.post("/api/violations/{violation_id}/confirm")
+async def confirm_violation(violation_id: int, payload: ConfirmationRequest):
+    """
+    Menyimpan tanggapan/konfirmasi dari pihak terlanggar (staff)
+    atau penyesuaian oleh pengawas K3.
+    """
+    valid_statuses = [
+        "Menunggu Konfirmasi",
+        "Dikonfirmasi (Mengakui)",
+        "Bantahan / Klarifikasi",
+        "Dibatalkan Admin",
+    ]
+    if payload.status not in valid_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Status tidak valid. Pilihan: {', '.join(valid_statuses)}",
+        )
+
+    existing = get_violation_by_id(violation_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Data pelanggaran tidak ditemukan.")
+
+    success = update_violation_confirmation(
+        violation_id=violation_id,
+        status=payload.status,
+        clarification=payload.clarification.strip(),
+        worker_name=payload.worker_name.strip() if payload.worker_name else None,
+    )
+    if not success:
+        raise HTTPException(status_code=500, detail="Gagal memperbarui status konfirmasi.")
+
+    updated = get_violation_by_id(violation_id)
+    return {"status": "ok", "item": updated}
+
+
+@app.get("/api/reports/export-csv")
+async def export_violations_csv():
+    """
+    Menghasilkan file CSV biner dengan UTF-8 BOM agar langsung kompatibel
+    dan rapi saat dibuka di Microsoft Excel.
+    """
+    records = get_all_violations_for_export()
+    output = io.StringIO()
+    # Gunakan delimiter koma standar
+    writer = csv.writer(output, delimiter=",", quoting=csv.QUOTE_MINIMAL)
+
+    # Header Kolom Laporan
+    writer.writerow([
+        "No",
+        "ID Insiden",
+        "Waktu Kejadian",
+        "Sumber Rekaman",
+        "Pihak Terlanggar (Pekerja)",
+        "Jenis Pelanggaran",
+        "Akurasi Deteksi (%)",
+        "Status Konfirmasi Pihak Terlanggar",
+        "Klarifikasi / Alasan Pekerja",
+        "Waktu Konfirmasi",
+    ])
+
+    for idx, row in enumerate(records, start=1):
+        accuracy_pct = f"{int(round(float(row['confidence']) * 100))}%"
+        writer.writerow([
+            idx,
+            row["id"],
+            row["created_at"],
+            row["source_name"],
+            row["worker_name"],
+            row["violation_type"],
+            accuracy_pct,
+            row["confirmation_status"],
+            row["clarification"],
+            row["confirmed_at"],
+        ])
+
+    csv_data = output.getvalue()
+    # Tambahkan UTF-8 BOM (\ufeff) agar Excel membaca karakter Indonesia dengan sempurna
+    bom_csv_bytes = b"\xef\xbb\xbf" + csv_data.encode("utf-8")
+
+    filename = f"Laporan_Pelanggaran_APD_K3_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        content=bom_csv_bytes,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"'
+        },
+    )
+
+
+@app.post("/api/auth/login")
+async def login(payload: LoginRequest):
+    """Otentikasi login pengguna untuk memisahkan hak akses role."""
+    uname = payload.username.strip().lower()
+    passwd = payload.password.strip()
+
+    user_data = USERS_DB.get(uname)
+    if not user_data or user_data["password"] != passwd:
+        raise HTTPException(
+            status_code=401,
+            detail="Nama pengguna atau kata sandi salah. Gunakan kata sandi: 123",
+        )
+
+    return {
+        "status": "ok",
+        "user": {
+            "username": uname,
+            "role": user_data["role"],
+            "name": user_data["name"],
+        },
+    }
+
+
+@app.delete("/api/logs/{violation_id}")
+async def delete_single_violation(violation_id: int):
+    """Menghapus 1 catatan pelanggaran tertentu berdasarkan ID beserta foto buktinya."""
+    success = delete_violation_by_id(violation_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Data pelanggaran tidak ditemukan.")
+    return {"status": "ok", "deleted_id": violation_id}
 
 
 @app.delete("/api/logs")
@@ -154,3 +313,4 @@ async def clear_logs():
     stream_manager.last_violation_time.clear()
     result = clear_all_violations()
     return result
+
