@@ -1,51 +1,38 @@
-# UI & Visual Specification (Industrial HSE Control Room)
+# UI & Visual Specification (Samsara × Linear Warm-Stone Studio)
 
-## 1. Prinsip Anti-AI-Slop (Wajib Dipatuhi)
-1. **NOL Ketergantungan Eksternal**: JANGAN gunakan CDN Tailwind, Bootstrap, Google Fonts, atau pustaka ikon eksternal. Tulis seluruh aturan gaya secara rapi di `static/styles.css` agar antarmuka dijamin tampil utuh meskipun komputer tidak terhubung ke internet saat presentasi.
-2. **DILARANG Menggunakan Emoji**: Jangan gunakan karakter emoji apa pun di HTML, teks tombol, badge status, maupun pesan pop-up. Gunakan indikator titik warna CSS (status dot) atau teks formal.
-3. **DILARANG Efek Dekoratif Berlebihan**: Tidak boleh ada gradasi warna ungu/biru/neon, glassmorphism (`backdrop-filter`), bayangan glow berwarna, atau sudut membulat ekstrem (`border-radius` maksimal `6px`).
-4. **Tipografi Fungsional**: Gunakan font sistem yang tajam (`system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`) dan gunakan `Consolas, "Courier New", monospace` khusus untuk jam kejadian, nilai FPS, persentase akurasi, dan angka metrik agar mudah dipindai mata.
+## 1. Prinsip Desain (Anti-AI-Slop & Offline-First)
+1. **NOL Ketergantungan Eksternal**: Tanpa CDN Tailwind, Bootstrap, Google Fonts, atau pustaka ikon eksternal. Seluruh gaya ditulis murni di `static/styles.css` agar 100% utuh saat presentasi offline.
+2. **DILARANG Emoji & Efek Murahan**: Tidak ada emoji di antarmuka, tidak ada gradasi ungu/neon, tidak ada orb blur dekoratif, dan tidak ada kartu generik bertumpuk.
+3. **Tipografi Fungsional**: Font sistem modern (`"Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`) dengan ukuran dasar lega (`14px`) dan monospace (`"Cascadia Code", "JetBrains Mono", Consolas, monospace`) dengan `tabular-nums` untuk waktu, FPS, akurasi, dan poin.
 
-## 2. Palet Warna Eksak (CSS Custom Properties)
-- Latar Utama Halaman: `#F1F5F9`
-- Permukaan Kartu / Panel: `#FFFFFF`
-- Bilah Navigasi Atas: `#0F172A` (teks putih `#F8FAFC`)
-- Garis Batas Panel: `1px solid #CBD5E1`
-- Teks Utama: `#0F172A` | Teks Sekunder/Label: `#475569`
-- Aksen Kepatuhan / Aktif: `#15803D` (latar badge `#DCFCE7`)
-- Aksen Pelanggaran / Bahaya: `#B91C1C` (latar badge `#FEE2E2`)
-- Aksen Peringatan / Fallback: `#B45309` (latar badge `#FEF3C7`)
-- Tombol Primer (Kontrol Utama): `#1E293B` (hover `#334155`)
+## 2. Palet Warna (Warm-Stone & Matte-Charcoal)
+- **Sidebar Navigasi**: Matte Charcoal `#141517` (permukaan `#1D1F23`, teks `#F3F4F6`)
+- **Latar Utama Halaman**: Warm Stone Alabaster `#F4F3EF`
+- **Permukaan Kartu / Panel**: Pure White `#FFFFFF` dengan garis tepi hangat `1px solid #E5E3DC`
+- **Teks Utama**: `#18181B` | **Teks Sekunder**: `#52525B` | **Muted**: `#71717A`
+- **Aksen Primer Tunggal**: Deep Signal Teal `#0F766E` (hover `#115E59`, tint `#F0FDFA`)
+- **Aksen Semantik Terkendali**:
+  - Patuh / Aktif: Emerald `#047857` (`#ECFDF5`)
+  - Pelanggaran / Sanksi: Crimson `#C81E1E` (`#FEF2F2`)
+  - Peringatan / Menunggu: Ochre `#B45309` (`#FFFBEB`)
 
-## 3. Tata Letak Halaman (`templates/index.html`)
-Rancang agar pas di layar laptop standar (1366x768 hingga 1920x1080) dengan struktur berikut:
+## 3. Arsitektur Tata Letak Multi-View (`templates/index.html`)
+App Shell 2 kolom (**Sidebar Matte Charcoal `256px`** + **Main Workspace Warm-Stone responsif**) dengan 4 halaman instan:
 
-1. **Header Bar (Tinggi 52px)**:
-   - Kiri: Nama aplikasi tegas `"SISTEM PEMANTAUAN KEPATUHAN APD"` diikuti subjudul tipis `"Unit Pengawasan K3 Proyek"`.
-   - Kanan: Tiga indikator teks berbatas rapi:
-     - Status Kamera (titik hijau `AKTIF` atau abu-abu `SIAGA`)
-     - Info Model (`Model: best.pt` atau `Model: yolov8n.pt [Fallback]`)
-     - Kecepatan Proses (`FPS: 0.0`)
+1. **Monitor & Ringkasan**:
+   - Callout personal otomatis khusus Staff (menampilkan status kepatuhan, antrean konfirmasi, & poin penalti).
+   - Grid atas proporsional (`1.35fr 1fr`): kiri **Kamera Pemantau** (`max-height: 350px`) + dropdown 5 video sampel akurat + kontrol input; kanan **Executive Safety Scorecard** (Hero Verification Ring + daftar breakdown metrik + ratio bar Helm vs Rompi).
+   - Bawah full-width: Tabel **Insiden Terbaru** lengkap dengan thumbnail bukti, status konfirmasi, dan badge sanksi kantor.
+2. **Riwayat Insiden**:
+   - Filter pill 1-klik, pencarian real-time, toggle khusus Staff (*Insiden Saya* vs *Belum Diidentifikasi*), ekspor CSV, dan hapus semua (khusus Admin).
+3. **Galeri Bukti**:
+   - Grid kartu foto tangkapan layar CCTV ala Verkada; klik kartu untuk langsung membuka modal berita acara.
+4. **Rekap Pekerja & Sanksi**:
+   - Tabel akumulasi insiden, pelanggaran terbukti, poin penalti, rekomendasi eskalasi sanksi, dan status kepatuhan per pekerja.
 
-2. **Baris Ringkasan Metrik (4 Kartu Sejajar dengan CSS Grid)**:
-   - Kartu 1: **Sumber Input Aktif** (menampilkan nama file MP4, `"Webcam Lokal"`, atau `"Belum Dipilih"`)
-   - Kartu 2: **Total Insiden Tercatat** (angka besar tegas)
-   - Kartu 3: **Pelanggaran Tanpa Helm** (angka dengan garis tepi kiri merah tipis)
-   - Kartu 4: **Pelanggaran Tanpa Rompi** (angka dengan garis tepi kiri kuning/oranye tipis)
-
-3. **Area Kerja Utama (Grid 2 Kolom: Kiri `1.6fr`, Kanan `1fr`)**:
-   - **Panel Kiri (Monitor Video & Kontrol Input)**:
-     - Bilah kontrol di atas video berisi: tombol pilih & unggah file MP4 (`input type="file"` tersembunyi yang dipicu tombol rapi `"Unggah Rekaman MP4"`), tombol `"Gunakan Webcam"`, dan tombol `"Hentikan"`. Tampilkan pesan error tipis berwarna merah di bawah kontrol jika webcam gagal dibuka.
-     - Bingkai penampil video berlatar hitam (`#09090B`) rasio terjaga (`aspect-ratio: 16 / 9`, `object-fit: contain`) yang memuat `<img id="videoStream" src="/video_feed">`.
-   - **Panel Kanan (Tabel Riwayat Temuan Pelanggaran)**:
-     - Header panel bertuliskan `"Riwayat Pelanggaran Terbaru"` di sebelah kiri dan tombol kecil `"Bersihkan Riwayat"` (dengan dialog `confirm()` sederhana) di sebelah kanan.
-     - Tabel dengan area scroll vertikal (`max-height: 440px`, `overflow-y: auto`) berkolom: `Waktu`, `Jenis Pelanggaran` (dengan badge merah/kuning), `Akurasi` (format `87%`), dan tombol aksi `"Bukti"`.
-     - Jika belum ada pelanggaran, tampilkan baris kosong yang rapi bertuliskan `"Belum ada catatan pelanggaran."`
-
-4. **Modal Peninjau Bukti Foto**:
-   - Ketika tombol `"Bukti"` pada baris tabel diklik, buka jendela modal bersih di tengah layar yang menampilkan foto tangkapan layar ukuran penuh, detail waktu, sumber video, jenis pelanggaran, dan tombol `"Tutup"` (bisa ditutup juga dengan klik area gelap di luar modal atau tombol `Escape`).
-
-## 4. Perilaku Interaktif (`static/app.js`)
-- Jalankan polling ringan `setInterval` setiap `1500ms` ke `/api/status` dan `/api/logs?limit=50`.
-- Hindari me-render ulang innerHTML tabel jika data `id` terbaru dan jumlah item tidak berubah agar posisi scroll pengguna tidak melompat-lompat dan tombol `"Bukti"` tetap nyaman diklik.
-- Saat mengunggah file MP4, ubah teks tombol menjadi `"Memuat Video..."` dan nonaktifkan sementara hingga respons selesai agar tidak diklik ganda.
+## 4. Interaktivitas & Modal 2-Tahap (`static/app.js`)
+- **Command Palette (`Ctrl + K`)**: Navigasi cepat antar halaman, ekspor CSV, dan logout.
+- **Modal Berita Acara 2-Tahap**:
+  - Kiri: foto bukti, evaluasi komponen Helm & Rompi, dan metadata kejadian.
+  - Kanan: Panel **Identifikasi Pekerja** (khusus Admin), **Tahap 01 (Konfirmasi Pekerja)**, **Tahap 02 (Keputusan & Sanksi Kantor — interaktif untuk Admin, read-only untuk Staff)**, serta tombol **Cetak Berita Acara / SP** (`templates/print_report.html`).
+- Polling `1500ms` dengan signature diffing lengkap (ID, nama pekerja, status konfirmasi, keputusan kantor, sanksi, poin) agar pembaruan tampil real-time tanpa mereset scroll.

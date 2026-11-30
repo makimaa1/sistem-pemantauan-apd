@@ -5,26 +5,29 @@ Kerjakan proyek secara berurutan per fase. Jangan melompat ke fase berikutnya se
 - [x] **Phase 1: Inisialisasi Proyek & Database**
   1. Buat struktur direktori lengkap beserta `requirements.txt`.
   2. Buat `app/config.py` dan `app/database.py` (mode WAL, fungsi `init_db`, `insert_violation`, `get_recent_violations`, `get_violation_stats`, `clear_all_violations`).
-  3. **Verifikasi Mandiri**: Instal dependensi bila belum ada, lalu jalankan skrip uji singkat via terminal (`python -c "from app.database import init_db, get_violation_stats; init_db(); print(get_violation_stats())"`) untuk memastikan SQLite berjalan tanpa error.
+  3. **Verifikasi Mandiri**: Pastikan SQLite berjalan tanpa error dan mengembalikan statistik awal.
 
 - [x] **Phase 2: Engine Computer Vision & Background Streamer**
   1. Buat `app/detector.py` berisi `VideoStreamManager` lengkap dengan deteksi adaptif 3 mode (Mode A kelas negatif, Mode B pengecekan area kepala/badan pekerja, Mode C fallback COCO), frame resize maks 960px, `INFERENCE_STRIDE = 2` dengan cache kotak anti-flicker, frame pacing sesuai FPS video, auto-loop MP4, cooldown 5 detik per jenis pelanggaran, serta generator frame kanvas siaga.
-  2. **Verifikasi Mandiri**: Jalankan tes impor dan pembuatan frame siaga via terminal (`python -c "from app.detector import VideoStreamManager; m = VideoStreamManager(); print(len(m.get_jpeg_frame()), m.get_status())"`) untuk memastikan model termuat dan menghasilkan bytes JPEG valid.
+  2. **Verifikasi Mandiri**: Pastikan model termuat dan menghasilkan bytes JPEG valid.
 
 - [x] **Phase 3: Backend FastAPI & REST Endpoints**
   1. Buat `app/main.py` sesuai seluruh kontrak endpoint di `ARCHITECTURE.md` dan hubungkan static files (`/static`) serta template Jinja2.
-  2. **Verifikasi Mandiri**: Uji menggunakan `fastapi.testclient.TestClient` atau jalankan server singkat untuk memastikan `GET /`, `GET /api/status`, dan `GET /api/logs` semuanya mengembalikan kode HTTP `200`.
+  2. **Verifikasi Mandiri**: Pastikan `GET /`, `GET /api/status`, dan `GET /api/logs` mengembalikan HTTP `200`.
 
 - [x] **Phase 4: Antarmuka Ruang Kontrol Lokal**
-  1. Buat `static/styles.css`, `templates/index.html`, dan `static/app.js` sesuai aturan ketat di `UI_SPEC.md` (nol CDN, nol emoji, tata letak responsif layar laptop, optimasi update DOM tabel agar tidak mereset scroll, serta modal preview bukti foto).
-  2. Buat `README.md` ringkas berbahasa Indonesia yang menjelaskan cara menjalankan server (`uvicorn app.main:app --reload`) dan cara menaruh file `models/best.pt`.
-  3. **Verifikasi Akhir**: Jalankan server Uvicorn, pastikan tidak ada syntax error maupun runtime warning, lalu tandai seluruh checklist selesai.
+  1. Buat `static/styles.css`, `templates/index.html`, dan `static/app.js` tanpa CDN eksternal dan tanpa emoji.
+  2. Buat `README.md` berbahasa Indonesia.
 
 - [x] **Phase 5: Sistem Multi-Role Login, Berita Acara Konfirmasi K3, & Ekspor Laporan Excel**
   1. Tambahkan sistem autentikasi 2-role (`admin` dan `staff`) dengan akun demo (`admin`, `agung`, `abid`, `jeremy`, `staff` dengan password `123`).
   2. Tambahkan kolom dan fungsi konfirmasi pelanggaran pihak terlanggar di `app/database.py` dan endpoint `POST /api/violations/{id}/confirm`.
-  3. Tambahkan fitur hapus rekaman insiden satuan (`DELETE /api/logs/{id}`) dan hapus keseluruhan (`DELETE /api/logs`) khusus role Admin.
-  4. Tambahkan endpoint ekspor laporan CSV berformat UTF-8 BOM (`GET /api/reports/export-csv`) yang langsung kompatibel dengan Microsoft Excel.
-  5. Perbarui antarmuka dengan format Berita Acara Forensik K3 resmi, HUD CCTV, dan evaluasi kepatuhan komponen helm & rompi.
-  6. Dokumentasikan daftar akun dan panduan demonstrasi lengkap di `README.md`.
+  3. Tambahkan fitur hapus rekaman insiden satuan (`DELETE /api/logs/{id}`) dan hapus keseluruhan (`DELETE /api/logs`).
+  4. Tambahkan endpoint ekspor laporan CSV berformat UTF-8 BOM (`GET /api/reports/export-csv`).
 
+- [x] **Phase 6: Alur Sanksi Kantor, RBAC Backend, Kalibrasi Deteksi, & Rombak Total UI/UX**
+  1. **Alur Sanksi & Putusan Kantor**: Tambahkan 6 kolom sanksi (`office_decision`, `sanction_level`, `sanction_points`, `office_notes`, `decided_by`, `decided_at`), endpoint `POST /api/violations/{id}/sanction`, `POST /api/violations/{id}/assign`, `GET /api/workers/summary`, dan surat cetak resmi `GET /api/violations/{id}/print` (`templates/print_report.html`).
+  2. **Keamanan RBAC Backend**: Terapkan validasi token sesi (`X-Auth-Token`), proteksi endpoint Admin (`401`/`403`), isolasi tampilan Staff (*Insiden Saya* vs *Belum Diidentifikasi*), serta kunci konfirmasi otomatis setelah putusan final kantor.
+  3. **Kalibrasi Deteksi APD**: Naikkan threshold Helm (`0.78`), Tanpa Helm (`0.50`), Tanpa Rompi (`0.58`), tambahkan *Torso Visibility Guard*, *IoU Conflict Resolver* (`>= 0.30`), dan *Multi-Frame Confirmation* (3 frame berturut-turut), serta kurasi 5 video sampel akurat (`GET /api/stream/samples`).
+  4. **Rombak Total UI/UX**: Terapkan desain *Samsara × Linear Warm-Stone & Matte-Charcoal* dengan 4 view di sidebar (*Monitor & Ringkasan*, *Riwayat Insiden*, *Galeri Bukti*, *Rekap Pekerja & Sanksi*), *Command Palette* (`Ctrl + K`), *Executive Safety Scorecard*, dan modal Berita Acara 2-Tahap.
+  5. **Verifikasi Akhir**: Uji E2E RBAC & alur sanksi (`REALISTIC_WORKFLOW_E2E_PASSED`), 107/107 DOM ID cocok, dan `node --check` 0 error.

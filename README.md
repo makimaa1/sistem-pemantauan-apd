@@ -1,244 +1,177 @@
 # Sistem Pemantauan Kepatuhan APD (Alat Pelindung Diri) Berbasis Computer Vision
 
-Aplikasi web ruang kontrol K3 (*Health, Safety, and Environment* - HSE) real-time untuk mendeteksi kepatuhan pemakaian **Helm Proyek (*Hardhat*)** dan **Rompi Keselamatan (*Safety Vest*)** secara otomatis dari rekaman CCTV proyek konstruksi maupun kamera webcam lokal.
+Aplikasi web ruang kontrol K3 (*Health, Safety, and Environment* - HSE) real-time untuk mendeteksi kepatuhan pemakaian **Helm Proyek (*Hardhat*)** dan **Rompi Keselamatan (*Safety Vest*)** secara otomatis dari rekaman CCTV proyek konstruksi maupun kamera webcam lokal, lengkap dengan **alur konfirmasi pekerja, penetapan sanksi kantor (Teguran / SP-1 / SP-2 / SP-3), rekap poin kepatuhan, dan cetak Berita Acara / Surat Peringatan**.
 
 Proyek ini dikembangkan untuk memenuhi tugas mata kuliah **Manajemen Proyek Informatika**, Program Studi Teknik Informatika, **Universitas Pamulang**.
 
 ---
 
 ## Daftar Isi
-- [Fitur Utama](#-fitur-utama)
-- [Koleksi Video Sampel Pengujian](#-koleksi-video-sampel-pengujian)
-- [Arsitektur & Teknologi](#-arsitektur--teknologi)
-- [Struktur Direktori](#-struktur-direktori)
-- [Panduan Instalasi & Menjalankan](#-panduan-instalasi--menjalankan)
-- [Panduan Penggunaan Antarmuka](#-panduan-penggunaan-antarmuka)
-- [Skenario Demonstrasi di Kelas](#-skenario-demonstrasi-di-kelas)
-- [Troubleshooting & Solusi](#-troubleshooting--solusi)
-- [Anggota Tim Pengembang](#-anggota-tim-pengembang)
+- [Fitur Utama](#fitur-utama)
+- [Koleksi Video Sampel Pengujian](#koleksi-video-sampel-pengujian)
+- [Arsitektur & Teknologi](#arsitektur--teknologi)
+- [Struktur Direktori](#struktur-direktori)
+- [Panduan Instalasi & Menjalankan](#panduan-instalasi--menjalankan)
+- [Panduan Penggunaan Antarmuka](#panduan-penggunaan-antarmuka)
+- [Skenario Demonstrasi di Kelas](#skenario-demonstrasi-di-kelas)
+- [Troubleshooting & Solusi](#troubleshooting--solusi)
 
 ---
 
-## 🌟 Fitur Utama
+## Fitur Utama
 
-1. **Dashboard Ruang Kontrol Industrial K3**:
-   - Antarmuka lokal murni (bebas ketergantungan CDN eksternal & bebas emoji) sehingga dijamin 100% tampil normal meskipun komputer tidak terkoneksi ke internet saat presentasi.
-   - Indikator status kamera, info model aktif, dan nilai FPS waktu nyata.
-2. **Deteksi Adaptif Multi-Mode (YOLOv8)**:
-   - **Mode A (Direct Classes)**: Mendeteksi langsung kelas pelanggaran eksplisit seperti `NO-Hardhat` & `NO-Safety Vest` (kotak merah) dan kelas kepatuhan `Hardhat` & `Safety Vest` (kotak hijau).
-   - **Mode B (Body Estimation)**: Memetakan area kepala dan torso pekerja (`person`) untuk memverifikasi kelengkapan APD.
-   - **Mode C (Fallback Demo)**: Otomatis aktif saat beralih ke model standar `yolov8n.pt` tanpa menimbulkan crash jika bobot APD belum tersedia.
-   - **Ambang Batas Bertingkat (*Asymmetric Confidence Thresholding*)**:
-     - Kepatuhan Helm & Rompi dipatok pada $\ge 45\%$ agar topi pet biasa atau pakaian kasual tidak keliru dianggap APD patuh.
-     - Pelanggaran Tanpa Helm & Rompi diatur pada $\ge 35\%$ agar sangat peka mendeteksi ketiadaan APD di CCTV maupun webcam.
-3. **Koleksi Video Simulasi CCTV Siap Pakai & Auto-Loop**:
-   - Dilengkapi 3 variasi rekaman video siap uji di dalam folder `static/uploads/`.
-   - Tombol **"Putar Video Sampel"** untuk memulai demo instan hanya dengan 1 kali klik.
-   - Tombol **"Unggah Rekaman MP4"** untuk memuat video simulasi mana pun yang Anda inginkan (auto-loop terus-menerus tanpa putus).
-4. **Dukungan Kamera Langsung (Webcam)**:
-   - Mendeteksi ketiadaan helm dan rompi pada orang yang berdiri di depan kamera laptop/webcam secara real-time.
-5. **Pencatatan Bukti Tangkapan Layar & Cooldown Cerdas**:
-   - Menyimpan otomatis gambar frame beranotasi kotak pelanggaran ke folder `static/captures/` dengan format resmi `violation_YYYYMMDD_HHMMSS_mmm.jpg`.
-   - Menggunakan cooldown 5.0 detik per jenis pelanggaran agar tidak memicu puluhan foto duplikat dalam satu detik.
-6. **Basis Data SQLite Thread-Safe (WAL Mode)**:
-   - Pencatatan log menggunakan Write-Ahead Logging yang aman dari benturan antar thread.
-   - Fitur **"Bersihkan Riwayat"** untuk mereset seluruh database log, folder tangkapan layar, dan timer cooldown sebelum sesi demo baru.
-7. **Keamanan Ekstra & Shutdown Cepat (0.2 Detik)**:
-   - Dilengkapi filter otomatis penolak file audio/rusak sehingga server tidak akan macet jika pengguna salah mengunggah file.
-   - Generator streaming MJPEG mendukung pemutusan instan, tidak ada lagi kendala terminal macet saat menekan `Ctrl + C`.
-
----
-
-## 📹 Koleksi Video Sampel Pengujian
-
-Di dalam folder [`static/uploads/`](file:///c:/Users/NCNRC/Documents/unpam/semester%207/manajemen%20proyek%20informatika/project%20kelompok/static/uploads/), sudah tersedia **3 video siap pakai** untuk demonstrasi:
-
-| Nama File Video | Durasi & Spesifikasi | Karakteristik Skenario |
-| :--- | :---: | :--- |
-| **`sample_konstruksi.mp4`** *(Bawaan Tombol Sampel)* | 27 detik (25 FPS, 720p) | **Skenario Kombinasi**: Rekaman CCTV area ekskavator proyek. Memuat pekerja patuh (kotak hijau) serta pekerja pelanggar tanpa rompi & tanpa helm (kotak merah). |
-| **`sample_inspeksi_lapangan.mp4`** | 114 detik (30 FPS, 360p) | **Skenario Durasi Panjang**: Rekaman inspeksi proyek konstruksi nyata berdurasi hampir 2 menit dengan banyak pekerja, alat berat, dan kerucut pengaman (*safety cone*). |
-| **`sample_ppe_walkway.mp4`** | 13 detik (30 FPS, 720p) | **Skenario Kepatuhan Penuh (100% APD)**: Seluruh pekerja di area industri memakai Helm dan Rompi lengkap (semua kotak hijau ber-akurasi 85%–92%, tanpa pelanggaran). |
-
-> **Cara Memilih Video**:
-> Anda bisa mengeklik tombol **"Unggah Rekaman MP4"** di web, lalu masuk ke folder `static/uploads/` dan pilih salah satu dari video di atas!
+1. **Antarmuka Ruang Kontrol K3 (Samsara × Linear Warm-Stone Studio)**:
+   - 100% lokal tanpa CDN eksternal (aman untuk presentasi offline).
+   - **4 Halaman Terstruktur di Sidebar**: *Monitor & Ringkasan*, *Riwayat Insiden*, *Galeri Bukti*, dan *Rekap Pekerja & Sanksi*.
+   - **Command Palette (`Ctrl + K`)** untuk navigasi cepat, ekspor CSV, dan pergantian akun langsung dari keyboard.
+2. **Deteksi Adaptif Multi-Mode (YOLOv8) & Filter Anti-False-Positive**:
+   - **Kalibrasi Ambang Batas Bertingkat**: `Helm` positif ≥ `78%` (mencegah topi biasa lolos sebagai helm), `Rompi` positif ≥ `50%`, `Tanpa Helm` ≥ `50%`, `Tanpa Rompi` ≥ `58%`.
+   - **Torso Visibility Guard**: menolak deteksi *Tanpa Rompi* palsu pada close-up kepala/bahu di webcam.
+   - **IoU Conflict Resolver (`IoU >= 0.30`)**: mencegah kotak positif & negatif muncul tumpang tindih pada objek yang sama.
+   - **Multi-Frame Confirmation (3 frame berturut-turut)** + **Cooldown 5.0 detik** per jenis pelanggaran agar tidak mencatat kedipan sesaat atau foto duplikat.
+   - **Fallback Otomatis**: jika `models/best.pt` tidak ada, otomatis beralih ke `yolov8n.pt` tanpa crash.
+3. **Autentikasi Multi-Role & RBAC Backend (`X-Auth-Token`)**:
+   - **Admin (Pengawas K3)**: kontrol penuh kamera/CCTV, penugasan (assign) pekerja pada tangkapan CCTV, penetapan keputusan & sanksi kantor, hapus satuan/semua, ekspor CSV, dan cetak SP.
+   - **Staff (Pekerja Lapangan)**: tampilan terisolasi otomatis (**Insiden Saya** + opsi **Belum Diidentifikasi / Klaim**), pengisian hak jawab/klarifikasi pada insiden miliknya, dan melihat putusan sanksi kantor secara *read-only*.
+4. **Alur Resmi 2-Tahap: Konfirmasi Pekerja → Sanksi Kantor**:
+   - **Identifikasi Pekerja**: Admin menugaskan tangkapan CCTV (`Belum Diidentifikasi`) ke nama pekerja tanpa memalsukan konfirmasi.
+   - **Tahap 01 (Konfirmasi Pekerja)**: Staff memilih *Mengakui* atau *Bantahan / Klarifikasi* beserta keterangan lapangan.
+   - **Tahap 02 (Keputusan & Sanksi Kantor)**: Admin menetapkan putusan (*Terbukti Melanggar* / *Bantahan Diterima*) dan sanksi otomatis berbobot poin:
+     - `Teguran Lisan` (`5 poin`)
+     - `Surat Peringatan 1 / SP-1` (`15 poin`)
+     - `Surat Peringatan 2 / SP-2` (`30 poin`)
+     - `SP-3 / Skorsing` (`50 poin`)
+   - Setelah diputus final oleh kantor, form konfirmasi Staff otomatis terkunci di UI dan backend (`403`).
+5. **Rekap Kepatuhan Pekerja, Cetak Berita Acara / SP & Ekspor Excel (CSV)**:
+   - Halaman **Rekap Pekerja & Sanksi** menghitung total insiden, pelanggaran terbukti, akumulasi poin penalti, dan rekomendasi eskalasi sanksi otomatis.
+   - Tombol **Cetak Berita Acara / SP** membuka dokumen formal siap cetak / simpan PDF lengkap dengan foto bukti, klarifikasi pekerja, putusan sanksi, dan kolom tanda tangan.
+   - **Ekspor Excel (CSV)** berformat UTF-8 BOM dengan 16 kolom lengkap.
 
 ---
 
-## 🛠 Arsitektur & Teknologi
+## Koleksi Video Sampel Pengujian
+
+Di dalam folder `static/uploads/`, sistem mengkurasi **5 video sampel berakurasi tinggi (`70%–77%`)** yang dapat dipilih langsung dari dropdown kamera:
+
+| Prioritas | Label di Aplikasi | Nama File | Karakteristik |
+| :-: | :--- | :--- | :--- |
+| 1 | **Rekomendasi: Simulasi Pelanggaran Helm & Rompi** | `sample_konstruksi.mp4` | Kombinasi pekerja patuh (hijau) & pelanggar tanpa helm/rompi (merah), rata-rata akurasi `70.5%`. |
+| 2 | **Akurasi 77%: Proyek & Pelanggaran Rompi** | `sample_proyek_resmi.mp4` | Deteksi rompi dan pelanggaran tanpa rompi dengan akurasi tertinggi (`77.1%`). |
+| 3 | **Akurasi 76%: Pekerja Patuh APD Lengkap** | `sample_ppe_walkway.mp4` | Skenario kepatuhan penuh 100% APD (`76.0%`, nol false positive). |
+| 4 | **Akurasi 75%: K3 Konstruksi Patuh APD** | `_Construction Site Safety Rules...mp4` | Video K3 konstruksi kepatuhan APD lengkap (`74.8%`). |
+| 5 | **Akurasi 75%: Patroli Area Patuh APD** | `sample_patroli_apd.mp4` | Patroli area proyek dengan kepatuhan APD lengkap (`74.5%`). |
+
+---
+
+## Arsitektur & Teknologi
 
 | Komponen | Teknologi | Keterangan |
 | :--- | :--- | :--- |
-| **Bahasa Pemrograman** | Python 3.10+ | Bahasa utama backend dan pengolahan citra |
-| **Computer Vision** | Ultralytics YOLOv8 & OpenCV | Deteksi objek APD dan streaming MJPEG |
-| **Web Framework** | FastAPI & Uvicorn | REST API performa tinggi dan routing asinkron |
-| **Model Repository** | Hugging Face Hub | Pengunduhan otomatis bobot model publik |
-| **Database** | SQLite3 (Mode WAL) | Penyimpanan log pelanggaran terstruktur |
-| **Frontend** | HTML5, CSS3 murni, Vanilla JavaScript | Desain kontrol industrial tanpa Tailwind/Bootstrap/CDN |
+| **Bahasa Pemrograman** | Python 3.10+ | Backend, pengolahan citra, dan API |
+| **Computer Vision** | Ultralytics YOLOv8 & OpenCV | Deteksi objek APD adaptif & streaming MJPEG |
+| **Web Framework** | FastAPI & Uvicorn | REST API asinkron + RBAC token sesi |
+| **Database** | SQLite3 (Mode WAL) | Penyimpanan insiden, konfirmasi, & sanksi thread-safe |
+| **Frontend** | HTML5, CSS3 murni, Vanilla JS | Antarmuka multi-view lokal tanpa CDN eksternal |
 
 ---
 
-## 📁 Struktur Direktori
+## Struktur Direktori
 
 ```text
-apd-monitor/
+project kelompok/
 ├── app/
 │   ├── __init__.py
-│   ├── config.py              # Konfigurasi path, ambang batas, dan kata kunci kelas
-│   ├── database.py            # Operasi SQLite WAL (thread-safe)
-│   ├── detector.py            # Background video engine & inferensi YOLOv8
-│   └── main.py                # FastAPI routes, MJPEG stream, dan REST API
+│   ├── config.py              # Konfigurasi path, kalibrasi threshold, & parameter deteksi
+│   ├── database.py            # SQLite WAL, auto-migrasi kolom sanksi, & rekap pekerja
+│   ├── detector.py            # Background video engine, Torso Guard, IoU & streak filter
+│   └── main.py                # FastAPI routes, RBAC token, MJPEG stream, CSV, & Print SP
 ├── models/
 │   ├── .gitkeep
-│   └── best.pt                # Bobot model YOLOv8 APD aktif (~5.96 MB)
+│   └── best.pt                # Bobot model YOLOv8 APD aktif
 ├── static/
-│   ├── captures/              # Folder penyimpanan bukti tangkapan layar (.jpg)
-│   ├── uploads/               # Folder koleksi video simulasi (.mp4)
-│   │   ├── sample_konstruksi.mp4
-│   │   ├── sample_inspeksi_lapangan.mp4
-│   │   └── sample_ppe_walkway.mp4
-│   ├── styles.css             # CSS lokal murni (Industrial HSE theme)
-│   └── app.js                 # Polling status, update DOM tabel, dan modal bukti
+│   ├── captures/              # Bukti tangkapan layar pelanggaran (.jpg)
+│   ├── uploads/               # Koleksi video simulasi CCTV (.mp4)
+│   ├── styles.css             # Design system Samsara × Linear Warm-Stone (offline)
+│   └── app.js                 # Multi-view SPA, Command Palette, & modal 2-tahap
 ├── templates/
-│   └── index.html             # Tampilan dashboard ruang kontrol utama
-├── download_model.py          # Script helper pengunduh model APD dari Hugging Face
-├── run.py                     # Script peluncur server dengan shutdown instan (Ctrl+C aman)
-├── requirements.txt           # Daftar pustaka dependensi Python
-├── .gitignore                 # Filter file virtual environment dan database
+│   ├── index.html             # Halaman utama ruang kontrol K3
+│   └── print_report.html      # Template resmi Berita Acara & Surat Peringatan (Print/PDF)
+├── download_model.py          # Helper pengunduh bobot model best.pt
+├── run.py                     # Launcher server dengan shutdown cepat
+├── requirements.txt           # Dependensi Python
 └── README.md                  # Dokumentasi proyek
 ```
 
 ---
 
-## 🚀 Panduan Instalasi & Menjalankan
+## Panduan Instalasi & Menjalankan
 
-Ikuti langkah-langkah di bawah ini jika Anda baru saja meng-clone repositori ini:
-
-### 1. Clone Repositori
-```bash
-git clone <URL_REPOSITORY_ANDA>
-cd "project kelompok"
+### 1. Clone Repositori & Aktifkan Virtual Environment
+```powershell
+git clone https://github.com/makimaa1/sistem-pemantauan-apd.git
+cd sistem-pemantauan-apd
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-### 2. Buat dan Aktifkan Virtual Environment
-- **Di Windows PowerShell**:
-  ```powershell
-  python -m venv .venv
-  .\.venv\Scripts\Activate.ps1
-  ```
-  *(Jika muncul peringatan script execution policy, jalankan PowerShell as Administrator: `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser`)*
-
-- **Di Windows Command Prompt (CMD)**:
-  ```cmd
-  python -m venv .venv
-  .\.venv\Scripts\activate.bat
-  ```
-
-- **Di Linux / macOS**:
-  ```bash
-  python3 -m venv .venv
-  source .venv/bin/activate
-  ```
-
-### 3. Pasang Pustaka Dependensi
-```bash
+### 2. Pasang Dependensi & Siapkan Model
+```powershell
 pip install -r requirements.txt
-```
-
-### 4. Siapkan Bobot Model APD (`models/best.pt`)
-Jalankan skrip helper otomatis untuk mengunduh bobot model dari Hugging Face:
-```bash
 python download_model.py
 ```
-> **Catatan**: Script akan otomatis mengunduh model YOLOv8 APD varian nano (~5.97 MB) terbaik yang memiliki kelas Helm dan Rompi lengkap (`AmirT/ppe-detection-yolov8`). Model ini terbukti presisi membedakan topi kain kasual vs helm proyek asli. Jika perangkat Anda offline, sistem memiliki mekanisme fallback otomatis menggunakan `yolov8n.pt`.
 
-### 5. Jalankan Server Aplikasi
-Jalankan server menggunakan skrip peluncur yang sudah dioptimasi:
-```bash
+### 3. Jalankan Server
+```powershell
 python run.py
 ```
-*(Atau melalui perintah Uvicorn langsung: `uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 1`)*
+Buka browser ke **[http://127.0.0.1:8000](http://127.0.0.1:8000)**.
 
-Buka peramban (browser) dan akses alamat:
-👉 **[http://127.0.0.1:8000](http://127.0.0.1:8000)**
+### 4. Kredensial Akun Login (Multi-Role)
+Semua akun demo menggunakan kata sandi **`123`**:
 
-### 6. Kredensial Akun Login Sistem (Multi-Role)
-
-Aplikasi dilengkapi sistem pemisahan hak akses berbasis peran (*Role-Based Access Control*). Gunakan akun demo berikut untuk masuk ke ruang kontrol:
-
-| Username | Password | Peran (*Role*) | Nama Pengguna / Profil | Hak Akses Utama |
-| :--- | :---: | :---: | :--- | :--- |
-| **`admin`** | `123` | **Admin (Pengawas K3)** | Administrator K3 | Kendali penuh video CCTV & Webcam, ekspor Excel (CSV), hapus riwayat (satuan & semua). |
-| **`agung`** | `123` | **Staff (Pihak Terlanggar)** | Sofyan Agung *(Pelaksana Lapangan)* | Akses peninjauan insiden, pengisian Berita Acara / hak jawab klarifikasi APD, ekspor laporan. |
-| **`abid`** | `123` | **Staff (Pihak Terlanggar)** | Abid *(Teknisi Proyek)* | Akses peninjauan insiden, pengisian Berita Acara / hak jawab klarifikasi APD, ekspor laporan. |
-| **`jeremy`** | `123` | **Staff (Pihak Terlanggar)** | Jeremy *(Koordinator Pekerja)* | Akses peninjauan insiden, pengisian Berita Acara / hak jawab klarifikasi APD, ekspor laporan. |
-| **`staff`** | `123` | **Staff (Pihak Terlanggar)** | Staff Lapangan *(Pekerja Umum)* | Akses peninjauan insiden dan penyampaian klarifikasi kondisi lapangan. |
-
-> **Catatan**: Semua akun menggunakan kata sandi bawaan yang sama: **`123`**. Saat login sebagai akun staf tertentu, nama pada Berita Acara konfirmasi pelanggaran akan terisi secara otomatis sesuai identitas akun yang aktif.
-
+| Username | Role | Nama Profil | Hak Akses Utama |
+| :--- | :---: | :--- | :--- |
+| **`admin`** | **Admin** | Administrator K3 | Kontrol kamera/CCTV, tugaskan pekerja, putuskan sanksi kantor (Teguran/SP-1/SP-2/SP-3), hapus log, cetak SP, ekspor CSV. |
+| **`agung`** | **Staff** | Sofyan Agung | Melihat insiden atas namanya, mengisi konfirmasi/klarifikasi, melihat sanksi kantor, cetak berita acara. |
+| **`abid`** | **Staff** | Abid | Melihat insiden atas namanya, mengisi konfirmasi/klarifikasi, melihat sanksi kantor, cetak berita acara. |
+| **`jeremy`** | **Staff** | Jeremy | Melihat insiden atas namanya, mengisi konfirmasi/klarifikasi, melihat sanksi kantor, cetak berita acara. |
+| **`staff`** | **Staff** | Staff Lapangan | Akses pekerja umum untuk meninjau & mengonfirmasi insiden. |
 
 ---
 
-## 🖥 Panduan Penggunaan Antarmuka
+## Panduan Penggunaan Antarmuka
 
-| Tombol / Fitur | Aksi & Kegunaan |
+| Menu / Fitur | Kegunaan |
 | :--- | :--- |
-| **Putar Video Sampel** | Memutar langsung video rekaman proyek bawaan (`sample_konstruksi.mp4`) untuk simulasi CCTV instan *(Khusus Admin)*. |
-| **Unggah Rekaman MP4** | Membuka dialog pemilih file untuk memuat rekaman video MP4 dari folder `static/uploads/` atau dari komputer Anda *(Khusus Admin)*. |
-| **Gunakan Webcam** | Mengaktifkan kamera laptop/perangkat untuk mendeteksi orang di depan laptop secara langsung *(Khusus Admin)*. |
-| **Hentikan** | Memutus pembacaan video/kamera dan mengembalikan status sistem ke mode `SIAGA` *(Khusus Admin)*. |
-| **Detail & Konfirmasi (di Tabel)** | Membuka jendela pop-up **Berita Acara Forensik K3** yang menampilkan foto bukti beresolusi tinggi, evaluasi status helm & rompi, serta form hak jawab/klarifikasi bagi pekerja. |
-| **Ekspor Excel (CSV)** | Mengunduh berkas laporan rekap seluruh insiden, nama pihak terlanggar, akurasi deteksi, dan status klarifikasi yang kompatibel langsung dengan Microsoft Excel. |
-| **Tombol Hapus (Satuan)** | Menghapus satu rekaman insiden tertentu di baris tabel beserta file foto tangkapan layarnya di sistem *(Khusus Admin)*. |
-| **Hapus Semua Riwayat** | Menghapus seluruh riwayat insiden di database SQLite dan membersihkan seluruh folder tangkapan layar untuk memulai sesi baru dari nol *(Khusus Admin)*. |
-| **Keluar (Logout)** | Mengakhiri sesi login saat ini dan kembali ke layar autentikasi untuk beralih peran antar pengguna. |
+| **Monitor & Ringkasan** | Layar CCTV real-time, pemilihan 5 video sampel akurat, upload MP4, webcam, kartu progres verifikasi, dan tabel insiden terbaru. |
+| **Riwayat Insiden** | Pencarian real-time, filter pill status, toggle *Insiden Saya* vs *Belum Diidentifikasi* (khusus Staff), ekspor CSV, dan hapus semua (khusus Admin). |
+| **Galeri Bukti** | Tampilan grid foto bukti tangkapan layar CCTV; klik kartu mana saja untuk membuka berita acara. |
+| **Rekap Pekerja & Sanksi** | Tabel akumulasi insiden, pelanggaran terbukti, poin penalti, dan rekomendasi eskalasi sanksi per pekerja. |
+| **Pintasan Cepat (`Ctrl + K`)** | Command Palette untuk pindah halaman, ekspor laporan, atau logout cepat dari keyboard. |
+| **Cetak Berita Acara / SP** | Membuka dokumen resmi siap cetak / simpan PDF berisi foto bukti, klarifikasi pekerja, sanksi kantor, dan kolom tanda tangan. |
 
 ---
 
-## 🎯 Skenario Demonstrasi di Kelas
+## Skenario Demonstrasi di Kelas
 
-Berikut urutan langkah yang disarankan saat mempresentasikan proyek ini di hadapan dosen dan teman sekelas:
-
-1. **Autentikasi & Pemisahan Peran**:
-   - Buka `http://127.0.0.1:8000`. Tunjukkan tampilan login resmi K3.
-   - Masuk menggunakan akun **`admin`** (password: `123`) untuk menunjukkan mode kendali penuh operator.
-2. **Skenario Pelanggaran K3 (Video Area Konstruksi)**:
-   - Klik tombol **"Putar Video Sampel"**.
-   - Sorot bahwa pekerja yang patuh helm dan rompi diberi **kotak hijau**, sedangkan pelanggar diberi **kotak merah**.
-   - Tunjukkan angka metrik **"Total Pelanggaran"**, **"Tanpa Helm"**, **"Tanpa Rompi"**, dan **"Menunggu Konfirmasi"** yang bertambah otomatis.
-3. **Skenario Berita Acara & Hak Jawab Pekerja**:
-   - Klik tombol **"Detail & Konfirmasi"** pada salah satu baris insiden.
-   - Perlihatkan bingkai **Forensik CCTV** (lengkap dengan HUD, tingkat keyakinan, dan evaluasi komponen helm/rompi).
-   - Masukkan pernyataan atau sanggahan (misal: *Bantahan / Klarifikasi: Tali helm patah dan sedang diganti*). Klik **"Simpan Berita Acara"**.
-   - Tunjukkan bahwa status di tabel langsung berubah menjadi *Bantahan / Klarifikasi* secara *real-time*.
-4. **Skenario Demonstrasi Peran Staff (Pihak Terlanggar)**:
-   - Klik tombol **"Keluar"** di header, lalu login menggunakan akun **`agung`** / **`abid`** / **`jeremy`** (password: `123`).
-   - Tunjukkan bahwa kontrol kamera disembunyikan/dinonaktifkan bagi staf (hanya bisa memantau), dan nama pada Berita Acara otomatis terisi sesuai identitas akun staf tersebut.
-5. **Ekspor Laporan Rekap K3 (Excel)**:
-   - Klik tombol **"Ekspor Excel (CSV)"**. Buka file yang terunduh dan tunjukkan kepada dosen bahwa laporan rekap terisi lengkap dengan rincian pelanggaran, nama pihak terlanggar, dan isi klarifikasinya.
-6. **Penghapusan Riwayat (Satuan & Reset Total)**:
-   - Login kembali sebagai **`admin`**.
-   - Tunjukkan tombol **"Hapus"** pada satu baris untuk menghapus insiden individual, serta tombol **"Hapus Semua Riwayat"** untuk mereset seluruh database sebelum sesi selesai.
+1. **Login sebagai `admin`** (sandi `123`) → pilih preset **`Rekomendasi: Simulasi Pelanggaran Helm & Rompi`** lalu klik **Putar**.
+2. Saat CCTV menangkap pelanggaran (*Belum Diidentifikasi*), klik **Tinjau** → pada panel **Identifikasi Pekerja**, pilih **`Sofyan Agung`** lalu klik **Tugaskan Pekerja** (status tetap *Menunggu Konfirmasi*).
+3. **Keluar** lalu login sebagai **`agung`** → tunjukkan bahwa hanya insiden atas nama Sofyan Agung yang muncul di *Insiden Saya*. Klik **Tinjau**, isi status **Dikonfirmasi (Mengakui)** atau **Bantahan / Klarifikasi** + alasan, lalu klik **Simpan Konfirmasi**.
+4. **Keluar** lalu login kembali sebagai **`admin`** → buka insiden tersebut, baca klarifikasi Agung, lalu di **Tahap 02 (Keputusan Kantor)** pilih **`Terbukti Melanggar`** dan **`SP-1 (15 poin)`** + catatan pengawas → klik **Tetapkan Sanksi Kantor**.
+5. Klik **Cetak Berita Acara / SP** untuk menunjukkan surat resmi siap cetak/PDF, buka menu **Rekap Pekerja & Sanksi** untuk melihat akumulasi poin Agung, dan klik **Ekspor Excel (CSV)**.
+6. Login lagi sebagai **`agung`** → tunjukkan kartu ringkasan poin penalti K3 miliknya dan bahwa form konfirmasi sudah otomatis terkunci final setelah putusan kantor.
 
 ---
 
-## ❓ Troubleshooting & Solusi
+## Troubleshooting & Solusi
 
-- **Terminal stuck / hang saat tekan Ctrl+C**:
-  - Jalankan server menggunakan perintah `python run.py`. Skrip ini sudah dilengkapi batas waktu toleransi shutdown 1 detik sehingga terminal langsung kembali ke prompt perintah.
-- **Port 8000 sudah terpakai (*Address already in use*)**:
-  - Tutup jendela terminal lama yang masih berjalan, atau matikan proses python di PowerShell:
-    ```powershell
-    Get-Process python | Stop-Process -Force
-    ```
-- **Kamera webcam tidak muncul**:
-  - Pastikan aplikasi lain (seperti Zoom, Google Meet, atau Camera Windows) tidak sedang memakai webcam.
-  - Klik tombol "Gunakan Webcam" kembali.
-- **Salah unggah file bukan video (misal: file audio atau file rusak)**:
-  - Sistem otomatis menolaknya secara instan dan menampilkan peringatan di layar tanpa menyebabkan server *crash*.
+- **Port 8000 sudah terpakai**: matikan proses lama di PowerShell:
+  ```powershell
+  Get-Process python | Stop-Process -Force
+  ```
+- **Kamera webcam tidak muncul**: pastikan tidak sedang dipakai aplikasi lain (Zoom/Meet/Camera), lalu klik **Webcam** kembali.
+- **Sesi habis setelah server restart**: aplikasi otomatis meminta login ulang karena token sesi disimpan di memori server.
 
 ---
 
-
----
-
-*Dikembangkan dengan dedikasi untuk keselamatan kerja dan penerapan kecerdasan buatan di industri konstruksi Indonesia.*
+*Dikembangkan untuk mata kuliah Manajemen Proyek Informatika — Program Studi Teknik Informatika, Universitas Pamulang.*
