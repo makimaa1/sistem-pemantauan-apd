@@ -1,7 +1,8 @@
 /**
  * Logika Kontrol Antarmuka Ruang Kontrol K3 Pemantauan APD
- * Murni Vanilla JavaScript tanpa dependensi eksternal.
- * Kepatuhan penuh UI_SPEC.md: Nol Emoji, Nol CDN eksternal.
+ * Murni Vanilla JavaScript tanpa dependensi eksternal (100% offline-safe).
+ * Mendukung RBAC Token, Alur Konfirmasi Pekerja -> Keputusan & Sanksi Kantor,
+ * Rekap Kepatuhan Pekerja, Pemilihan Video Sampel, dan Cetak Berita Acara / SP.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -9,9 +10,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // State Sesi Pengguna & Autentikasi
   // ==========================================================================
   let currentUser = null;
+  let authToken = sessionStorage.getItem("apd_token") || "";
   let cachedViolationItems = [];
   let lastLogSignature = "";
+  let staffScope = "mine";
   let isSubmittingConfirm = false;
+  let isSubmittingSanction = false;
 
   // Elemen Login
   const loginOverlay = document.getElementById("loginOverlay");
@@ -22,6 +26,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnSubmitLogin = document.getElementById("btnSubmitLogin");
 
   // Elemen Header & Akun
+  const headerUserAvatar = document.getElementById("headerUserAvatar");
   const headerUserRole = document.getElementById("headerUserRole");
   const headerUserName = document.getElementById("headerUserName");
   const btnLogout = document.getElementById("btnLogout");
@@ -34,17 +39,38 @@ document.addEventListener("DOMContentLoaded", () => {
   const modelInfoText = document.getElementById("modelInfoText");
   const fpsText = document.getElementById("fpsText");
 
-  // Elemen Metrik
+  // Elemen Metrik & Visualisasi
   const metricSource = document.getElementById("metricSource");
   const metricTotal = document.getElementById("metricTotal");
   const metricHelmet = document.getElementById("metricHelmet");
   const metricVest = document.getElementById("metricVest");
   const metricPending = document.getElementById("metricPending");
+  const ratioBarHelmet = document.getElementById("ratioBarHelmet");
+  const ratioBarVest = document.getElementById("ratioBarVest");
+  const metricVerifyPct = document.getElementById("metricVerifyPct");
+  const metricVerifySub = document.getElementById("metricVerifySub");
+  const verifyBarFill = document.getElementById("verifyBarFill");
+  const verifyRingProgress = document.getElementById("verifyRingProgress");
+  const videoStageBox = document.getElementById("videoStageBox");
+  const stageLiveDot = document.getElementById("stageLiveDot");
+  const stageSourceLabel = document.getElementById("stageSourceLabel");
+  const feedCountPill = document.getElementById("feedCountPill");
 
-  // Elemen Kontrol Video & Panel Kiri
+  // Elemen Staff Personal Callout & Command Palette
+  const staffFocusCard = document.getElementById("staffFocusCard");
+  const staffFocusTitle = document.getElementById("staffFocusTitle");
+  const staffFocusDesc = document.getElementById("staffFocusDesc");
+  const btnStaffJumpIncidents = document.getElementById("btnStaffJumpIncidents");
+  const btnOpenCmd = document.getElementById("btnOpenCmd");
+  const cmdPaletteOverlay = document.getElementById("cmdPaletteOverlay");
+  const cmdInput = document.getElementById("cmdInput");
+  const cmdList = document.getElementById("cmdList");
+
+  // Elemen Kontrol Video
   const adminVideoControls = document.getElementById("adminVideoControls");
   const staffVideoInfo = document.getElementById("staffVideoInfo");
   const videoFileInput = document.getElementById("videoFileInput");
+  const sampleVideoSelect = document.getElementById("sampleVideoSelect");
   const btnUpload = document.getElementById("btnUpload");
   const btnSample = document.getElementById("btnSample");
   const btnWebcam = document.getElementById("btnWebcam");
@@ -52,18 +78,31 @@ document.addEventListener("DOMContentLoaded", () => {
   const controlError = document.getElementById("controlError");
   const streamResolutionInfo = document.getElementById("streamResolutionInfo");
 
-  // Elemen Tabel Riwayat & Filter
+  // Elemen Tabel Riwayat, Filter, Search, Views, Galeri & Rekap Pekerja
+  const staffScopePills = document.getElementById("staffScopePills");
   const filterStatus = document.getElementById("filterStatus");
   const filterWorker = document.getElementById("filterWorker");
+  const searchInput = document.getElementById("searchInput");
+  const recentTableBody = document.getElementById("recentTableBody");
   const logsTableBody = document.getElementById("logsTableBody");
+  const galleryGrid = document.getElementById("galleryGrid");
+  const workersTableBody = document.getElementById("workersTableBody");
+  const navBadgePending = document.getElementById("navBadgePending");
+  const btnViewAllIncidents = document.getElementById("btnViewAllIncidents");
   const btnClearLogs = document.getElementById("btnClearLogs");
 
-  // Elemen Modal Forensik Bukti & Form Berita Acara K3
+  // Elemen Admin Quick-Assign Pekerja
+  const adminAssignBox = document.getElementById("adminAssignBox");
+  const assignWorkerSelect = document.getElementById("assignWorkerSelect");
+  const btnAssignWorker = document.getElementById("btnAssignWorker");
+
+  // Elemen Modal Berita Acara & Sanksi Kantor
   const evidenceModal = document.getElementById("evidenceModal");
   const modalIncidentId = document.getElementById("modalIncidentId");
   const modalStatusHeaderBadge = document.getElementById("modalStatusHeaderBadge");
   const btnModalClose = document.getElementById("btnModalClose");
   const btnModalCloseFooter = document.getElementById("btnModalCloseFooter");
+  const btnPrintReport = document.getElementById("btnPrintReport");
   const modalImage = document.getElementById("modalImage");
   const modalHudSource = document.getElementById("modalHudSource");
   const modalHudConf = document.getElementById("modalHudConf");
@@ -79,6 +118,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const modalMetaSource = document.getElementById("modalMetaSource");
   const modalMetaWorker = document.getElementById("modalMetaWorker");
 
+  // Tahap 1: Konfirmasi Pekerja
+  const staffOwnershipNotice = document.getElementById("staffOwnershipNotice");
   const formConfirmViolation = document.getElementById("formConfirmViolation");
   const formViolationId = document.getElementById("formViolationId");
   const formWorkerName = document.getElementById("formWorkerName");
@@ -87,6 +128,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const formStatusNotice = document.getElementById("formStatusNotice");
   const btnSubmitConfirm = document.getElementById("btnSubmitConfirm");
 
+  // Tahap 2: Keputusan & Sanksi Kantor
+  const adminSanctionSection = document.getElementById("adminSanctionSection");
+  const formOfficeSanction = document.getElementById("formOfficeSanction");
+  const formOfficeDecision = document.getElementById("formOfficeDecision");
+  const formSanctionLevel = document.getElementById("formSanctionLevel");
+  const formOfficeNotes = document.getElementById("formOfficeNotes");
+  const sanctionStatusNotice = document.getElementById("sanctionStatusNotice");
+  const btnSubmitSanction = document.getElementById("btnSubmitSanction");
+
+  const staffSanctionReadonly = document.getElementById("staffSanctionReadonly");
+  const readonlyDecidedAt = document.getElementById("readonlyDecidedAt");
+  const readonlyOfficeDecision = document.getElementById("readonlyOfficeDecision");
+  const readonlySanctionLevel = document.getElementById("readonlySanctionLevel");
+  const readonlyOfficeNotes = document.getElementById("readonlyOfficeNotes");
+
   const confirmedSummaryBox = document.getElementById("confirmedSummaryBox");
   const summaryStatusBadge = document.getElementById("summaryStatusBadge");
   const summaryConfirmedAt = document.getElementById("summaryConfirmedAt");
@@ -94,7 +150,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const toastContainer = document.getElementById("toastContainer");
 
-  // Helper Notifikasi Toast Ringan (Nol Emoji)
+  // ==========================================================================
+  // Helper Fetch dengan X-Auth-Token & Penanganan Sesi 401
+  // ==========================================================================
+  async function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (authToken) {
+      headers.set("X-Auth-Token", authToken);
+    }
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401 && url !== "/api/auth/login") {
+      clearLocalSession(true);
+    }
+    return res;
+  }
+
   function showToast(message, type = "info") {
     if (!toastContainer) return;
     const toast = document.createElement("div");
@@ -102,15 +172,11 @@ document.addEventListener("DOMContentLoaded", () => {
     toast.textContent = message;
     toastContainer.appendChild(toast);
 
-    requestAnimationFrame(() => {
-      toast.classList.add("show");
-    });
+    requestAnimationFrame(() => toast.classList.add("show"));
 
     setTimeout(() => {
       toast.classList.remove("show");
-      setTimeout(() => {
-        toast.remove();
-      }, 300);
+      setTimeout(() => toast.remove(), 300);
     }, 3500);
   }
 
@@ -125,40 +191,64 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==========================================================================
-  // Alur Autentikasi Pengguna & Role
+  // Alur Autentikasi Pengguna & RBAC
   // ==========================================================================
+  function clearLocalSession(showExpiredMsg = false) {
+    currentUser = null;
+    authToken = "";
+    sessionStorage.removeItem("apd_user");
+    sessionStorage.removeItem("apd_token");
+    loginUsername.value = "";
+    loginPassword.value = "";
+    loginError.style.display = showExpiredMsg ? "block" : "none";
+    if (showExpiredMsg) {
+      loginError.textContent = "Sesi telah berakhir. Silakan masuk kembali.";
+    }
+    loginOverlay.classList.add("show");
+    loginOverlay.setAttribute("aria-hidden", "false");
+  }
+
   function applyUserPermissions() {
     if (!currentUser) return;
 
     const isAdmin = currentUser.role === "admin";
 
-    // Update Header
     headerUserRole.textContent = isAdmin ? "ADMIN" : "STAFF";
     headerUserRole.className = `user-role-tag ${isAdmin ? "user-role-admin" : "user-role-staff"}`;
     headerUserName.textContent = currentUser.name;
+    if (headerUserAvatar) {
+      headerUserAvatar.textContent = (currentUser.name || "U").trim().charAt(0).toUpperCase();
+    }
 
-    // Update Context Banner
     if (isAdmin) {
-      roleContextBanner.className = "role-context-banner role-admin";
-      bannerBadge.textContent = "MODE ADMIN K3";
-      bannerDesc.textContent =
-        "Anda memiliki kendali penuh atas umpan kamera CCTV, pengawasan waktu nyata, peninjauan konfirmasi pekerja, penghapusan riwayat (satuan/keseluruhan), dan ekspor laporan insiden.";
-
       adminVideoControls.style.display = "flex";
       staffVideoInfo.style.display = "none";
       btnClearLogs.style.display = "inline-flex";
+      if (staffScopePills) staffScopePills.style.display = "none";
+      if (filterWorker) filterWorker.style.display = "inline-block";
     } else {
-      roleContextBanner.className = "role-context-banner role-staff";
-      bannerBadge.textContent = "MODE STAFF (PIHAK TERLANGGAR)";
-      bannerDesc.textContent =
-        `Selamat datang, ${currentUser.name}. Anda dapat meninjau insiden terkait Anda, memberikan klarifikasi/sanggahan, dan mengekspor rekap laporan.`;
-
       adminVideoControls.style.display = "none";
       staffVideoInfo.style.display = "block";
       btnClearLogs.style.display = "none";
+      staffScope = "mine";
+      if (staffScopePills) {
+        staffScopePills.style.display = "flex";
+        staffScopePills.querySelectorAll(".pill-scope").forEach((p) => {
+          p.classList.toggle("active", p.dataset.scope === "mine");
+        });
+      }
+      if (filterWorker) filterWorker.style.display = "none";
     }
 
-    renderLogsTable();
+    // Batasi opsi dropdown status konfirmasi sesuai role
+    formConfirmStatus.querySelectorAll("option[data-admin-only='true']").forEach((opt) => {
+      opt.hidden = !isAdmin;
+      opt.disabled = !isAdmin;
+    });
+
+    lastLogSignature = "";
+    fetchLogs();
+    fetchWorkersSummary();
   }
 
   async function handleLogin(uname, passwd) {
@@ -180,19 +270,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const data = await res.json();
       currentUser = data.user;
+      authToken = data.token || "";
       sessionStorage.setItem("apd_user", JSON.stringify(currentUser));
+      sessionStorage.setItem("apd_token", authToken);
 
       loginOverlay.classList.remove("show");
       loginOverlay.setAttribute("aria-hidden", "true");
 
       applyUserPermissions();
+      fetchSampleVideos();
+      fetchWorkersSummary();
       showToast(`Berhasil masuk sebagai ${currentUser.name}`, "success");
     } catch (err) {
       loginError.textContent = err.message;
       loginError.style.display = "block";
     } finally {
       btnSubmitLogin.disabled = false;
-      btnSubmitLogin.textContent = "Masuk ke Ruang Kontrol";
+      btnSubmitLogin.textContent = "Masuk";
     }
   }
 
@@ -200,33 +294,80 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     const uname = loginUsername.value.trim();
     const passwd = loginPassword.value.trim();
-    if (uname && passwd) {
-      handleLogin(uname, passwd);
-    }
+    if (uname && passwd) handleLogin(uname, passwd);
   });
 
-  // Logout
-  btnLogout.addEventListener("click", () => {
-    currentUser = null;
-    sessionStorage.removeItem("apd_user");
-    loginUsername.value = "";
-    loginPassword.value = "";
-    loginError.style.display = "none";
-    loginOverlay.classList.add("show");
-    loginOverlay.setAttribute("aria-hidden", "false");
+  document.querySelectorAll(".quick-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const uname = chip.dataset.user || "";
+      loginUsername.value = uname;
+      loginPassword.value = "123";
+      handleLogin(uname, "123");
+    });
+  });
+
+  btnLogout.addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Abaikan error logout
+    }
+    clearLocalSession(false);
     showToast("Anda telah keluar dari sesi ruang kontrol", "info");
   });
 
-  // Periksa apakah sesi sebelumnya tersimpan
-  const savedUserJson = sessionStorage.getItem("apd_user");
-  if (savedUserJson) {
+  // Validasi sesi tersimpan terhadap backend agar token tidak basi setelah server restart
+  async function restoreSession() {
+    const savedUserJson = sessionStorage.getItem("apd_user");
+    const savedToken = sessionStorage.getItem("apd_token");
+    if (!savedUserJson || !savedToken) return;
+
     try {
-      currentUser = JSON.parse(savedUserJson);
+      authToken = savedToken;
+      const res = await fetch("/api/auth/me", {
+        headers: { "X-Auth-Token": savedToken },
+      });
+      if (!res.ok) {
+        clearLocalSession(false);
+        return;
+      }
+      const data = await res.json();
+      currentUser = data.user;
+      sessionStorage.setItem("apd_user", JSON.stringify(currentUser));
       loginOverlay.classList.remove("show");
       loginOverlay.setAttribute("aria-hidden", "true");
       applyUserPermissions();
     } catch {
-      sessionStorage.removeItem("apd_user");
+      clearLocalSession(false);
+    }
+  }
+
+  // ==========================================================================
+  // Daftar Video Sampel (/api/stream/samples)
+  // ==========================================================================
+  async function fetchSampleVideos() {
+    if (!sampleVideoSelect) return;
+    try {
+      const res = await fetch("/api/stream/samples");
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = data.items || [];
+      if (items.length === 0) return;
+
+      const prevVal = sampleVideoSelect.value;
+      sampleVideoSelect.innerHTML = items
+        .map((f) => {
+          const displayLabel = f.label || f.filename;
+          const shortName = displayLabel.length > 38 ? `${displayLabel.slice(0, 35)}...` : displayLabel;
+          return `<option value="${escapeHtml(f.filename)}" title="${escapeHtml(displayLabel)}">${escapeHtml(shortName)}</option>`;
+        })
+        .join("");
+
+      if (prevVal && items.some((f) => f.filename === prevVal)) {
+        sampleVideoSelect.value = prevVal;
+      }
+    } catch {
+      // Abaikan
     }
   }
 
@@ -239,34 +380,78 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!res.ok) return;
       const data = await res.json();
 
-      // Indikator Kamera
       if (data.stream_active) {
         cameraStatusDot.className = "status-dot dot-active";
-        cameraStatusText.textContent = "AKTIF";
-        streamResolutionInfo.textContent = "Status: Siaran Berjalan";
+        cameraStatusText.textContent = "LIVE";
+        streamResolutionInfo.textContent = "Siaran Aktif";
+        if (videoStageBox) videoStageBox.classList.add("is-live");
+        if (stageLiveDot) stageLiveDot.className = "status-dot dot-active";
+        if (stageSourceLabel) stageSourceLabel.textContent = `LIVE · ${data.source_name || "KAMERA"}`;
       } else {
         cameraStatusDot.className = "status-dot dot-inactive";
         cameraStatusText.textContent = "SIAGA";
-        streamResolutionInfo.textContent = "Status: Kamera Siaga";
+        streamResolutionInfo.textContent = "Kamera Siaga";
+        if (videoStageBox) videoStageBox.classList.remove("is-live");
+        if (stageLiveDot) stageLiveDot.className = "status-dot dot-inactive";
+        if (stageSourceLabel) stageSourceLabel.textContent = "STANDBY";
       }
 
-      // Model Info
       if (data.detection_mode === "FALLBACK_DEMO") {
-        modelInfoText.textContent = `Model: ${data.model_name} [Fallback]`;
+        modelInfoText.textContent = `${data.model_name} [Fallback]`;
       } else {
-        modelInfoText.textContent = `Model: ${data.model_name}`;
+        modelInfoText.textContent = data.model_name || "best.pt";
       }
 
-      // FPS
-      fpsText.textContent = `FPS: ${Number(data.fps || 0).toFixed(1)}`;
-
-      // Update Metrik
+      fpsText.textContent = `${Number(data.fps || 0).toFixed(1)} FPS`;
       metricSource.textContent = data.source_name || "Belum Dipilih";
+
       if (data.stats) {
-        metricTotal.textContent = data.stats.total || 0;
-        metricHelmet.textContent = data.stats.no_helmet || 0;
-        metricVest.textContent = data.stats.no_vest || 0;
-        metricPending.textContent = data.stats.pending_conf || 0;
+        const total = Number(data.stats.total || 0);
+        const noHelmet = Number(data.stats.no_helmet || 0);
+        const noVest = Number(data.stats.no_vest || 0);
+        const pending = Number(data.stats.pending_conf || 0);
+
+        metricTotal.textContent = total;
+        metricHelmet.textContent = noHelmet;
+        metricVest.textContent = noVest;
+        metricPending.textContent = pending;
+
+        if (navBadgePending && (!currentUser || currentUser.role === "admin")) {
+          navBadgePending.textContent = pending;
+          navBadgePending.style.display = pending > 0 ? "inline-block" : "none";
+        }
+
+        const sumSplit = noHelmet + noVest;
+        if (ratioBarHelmet && ratioBarVest) {
+          if (sumSplit === 0) {
+            ratioBarHelmet.style.width = "50%";
+            ratioBarVest.style.width = "50%";
+          } else {
+            const hPct = Math.round((noHelmet / sumSplit) * 100);
+            ratioBarHelmet.style.width = `${hPct}%`;
+            ratioBarVest.style.width = `${100 - hPct}%`;
+          }
+        }
+
+        const verified = Math.max(0, total - pending);
+        const pct = total === 0 ? 100 : Math.round((verified / total) * 100);
+        if (metricVerifyPct) metricVerifyPct.textContent = `${pct}%`;
+        if (metricVerifySub) {
+          const sanctioned = Number(data.stats.sanctioned_count || 0);
+          metricVerifySub.textContent =
+            total === 0
+              ? "Belum ada insiden"
+              : `${verified}/${total} dikonfirmasi · ${sanctioned} diberi sanksi`;
+        }
+        if (verifyBarFill) {
+          verifyBarFill.style.width = `${pct}%`;
+        }
+        if (verifyRingProgress) {
+          const circumference = 201.06;
+          const offset = circumference - (pct / 100) * circumference;
+          verifyRingProgress.style.strokeDashoffset = offset.toFixed(1);
+          verifyRingProgress.style.stroke = pct >= 70 ? "#0F766E" : pct >= 40 ? "#B45309" : "#C81E1E";
+        }
       }
     } catch {
       // Penanganan jaringan tanpa crash
@@ -274,31 +459,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==========================================================================
-  // Helper Format Rincian Pelanggaran Spesifik
+  // Helper Format Pelanggaran, Status Konfirmasi & Sanksi Kantor
   // ==========================================================================
   function formatViolationDetail(type) {
     if (type.includes("Helm") && type.includes("Rompi")) {
       return {
-        badgeHtml: `<span class="status-badge badge-danger">Tanpa Helm &amp; Rompi</span>`,
-        title: "Tidak Menggunakan Helm &amp; Rompi Proyek",
-        subtext: "Helm: Tidak Terdeteksi | Rompi: Tidak Terdeteksi",
         hasNoHelmet: true,
         hasNoVest: true,
       };
     }
     if (type.includes("Helm")) {
       return {
-        badgeHtml: `<span class="status-badge badge-danger">Tanpa Helm</span>`,
-        title: "Tidak Menggunakan Helm Proyek (Hardhat)",
-        subtext: "Helm: Tidak Terdeteksi | Rompi: Terdeteksi Patuh",
         hasNoHelmet: true,
         hasNoVest: false,
       };
     }
     return {
-      badgeHtml: `<span class="status-badge badge-warning">Tanpa Rompi</span>`,
-      title: "Tidak Menggunakan Rompi Keselamatan (Safety Vest)",
-      subtext: "Helm: Terdeteksi Patuh | Rompi: Tidak Terdeteksi",
       hasNoHelmet: false,
       hasNoVest: true,
     };
@@ -309,12 +485,177 @@ document.addEventListener("DOMContentLoaded", () => {
       return `<span class="status-badge badge-pending">Menunggu Konfirmasi</span>`;
     }
     if (status.includes("Mengakui") || status.includes("Valid")) {
-      return `<span class="status-badge badge-confirmed">Dikonfirmasi (Mengakui)</span>`;
+      return `<span class="status-badge badge-confirmed">Mengakui</span>`;
     }
     if (status.includes("Bantahan") || status.includes("Klarifikasi")) {
-      return `<span class="status-badge badge-clarification">Bantahan / Klarifikasi</span>`;
+      return `<span class="status-badge badge-clarification">Klarifikasi</span>`;
     }
     return `<span class="status-badge badge-dismissed">Dibatalkan Admin</span>`;
+  }
+
+  function getSanctionBadge(item) {
+    const dec = item.office_decision || "Menunggu Review";
+    const lvl = item.sanction_level || "Belum Ditetapkan";
+    if (dec === "Terbukti Melanggar") {
+      return `<span class="status-badge badge-danger">${escapeHtml(lvl)}</span>`;
+    }
+    if (dec === "Bantahan Diterima") {
+      return `<span class="status-badge badge-confirmed">Bebas Sanksi</span>`;
+    }
+    return `<span class="status-badge badge-dismissed">Belum Diputus</span>`;
+  }
+
+  function applyStatusBadgeEl(el, status) {
+    if (!el) return;
+    if (!status || status === "Menunggu Konfirmasi") {
+      el.className = "status-badge badge-pending";
+      el.textContent = "Menunggu Konfirmasi";
+    } else if (status.includes("Mengakui") || status.includes("Valid")) {
+      el.className = "status-badge badge-confirmed";
+      el.textContent = "Dikonfirmasi (Mengakui)";
+    } else if (status.includes("Bantahan") || status.includes("Klarifikasi")) {
+      el.className = "status-badge badge-clarification";
+      el.textContent = "Bantahan / Klarifikasi";
+    } else {
+      el.className = "status-badge badge-dismissed";
+      el.textContent = "Dibatalkan Admin";
+    }
+  }
+
+  function applyOfficeDecisionEl(el, decision) {
+    if (!el) return;
+    if (decision === "Terbukti Melanggar") {
+      el.className = "status-badge badge-danger";
+      el.textContent = "Terbukti Melanggar";
+    } else if (decision === "Bantahan Diterima") {
+      el.className = "status-badge badge-confirmed";
+      el.textContent = "Bantahan Diterima (Bebas Sanksi)";
+    } else {
+      el.className = "status-badge badge-pending";
+      el.textContent = "Menunggu Review Kantor";
+    }
+  }
+
+  // ==========================================================================
+  // Navigasi Multi-View (Overview, Riwayat, Galeri, Rekap Pekerja)
+  // ==========================================================================
+  const navItems = document.querySelectorAll(".nav-item[data-view]");
+  const viewSections = document.querySelectorAll(".view-section");
+
+  function switchView(viewName) {
+    navItems.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+    viewSections.forEach((sec) => {
+      sec.classList.toggle("active", sec.id === `view-${viewName}`);
+    });
+    if (viewName === "workers") {
+      fetchWorkersSummary();
+    }
+  }
+
+  navItems.forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  if (btnViewAllIncidents) {
+    btnViewAllIncidents.addEventListener("click", () => switchView("incidents"));
+  }
+
+  if (btnStaffJumpIncidents) {
+    btnStaffJumpIncidents.addEventListener("click", () => switchView("incidents"));
+  }
+
+  // ==========================================================================
+  // Command Palette (Ctrl+K)
+  // ==========================================================================
+  function openCmdPalette() {
+    if (!cmdPaletteOverlay) return;
+    cmdPaletteOverlay.classList.add("show");
+    cmdPaletteOverlay.setAttribute("aria-hidden", "false");
+    if (cmdInput) {
+      cmdInput.value = "";
+      filterCmdItems("");
+      setTimeout(() => cmdInput.focus(), 20);
+    }
+  }
+
+  function closeCmdPalette() {
+    if (!cmdPaletteOverlay) return;
+    cmdPaletteOverlay.classList.remove("show");
+    cmdPaletteOverlay.setAttribute("aria-hidden", "true");
+  }
+
+  function filterCmdItems(q) {
+    if (!cmdList) return;
+    const term = q.trim().toLowerCase();
+    cmdList.querySelectorAll(".cmd-item").forEach((item) => {
+      const txt = item.textContent.toLowerCase();
+      item.style.display = !term || txt.includes(term) ? "flex" : "none";
+    });
+  }
+
+  if (btnOpenCmd) btnOpenCmd.addEventListener("click", openCmdPalette);
+  if (cmdInput) cmdInput.addEventListener("input", () => filterCmdItems(cmdInput.value));
+  if (cmdPaletteOverlay) {
+    cmdPaletteOverlay.addEventListener("click", (e) => {
+      if (e.target === cmdPaletteOverlay) closeCmdPalette();
+    });
+  }
+
+  if (cmdList) {
+    cmdList.querySelectorAll(".cmd-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cmd = btn.dataset.cmd || "";
+        closeCmdPalette();
+        if (cmd.startsWith("view:")) {
+          switchView(cmd.replace("view:", ""));
+        } else if (cmd === "action:export") {
+          window.location.href = "/api/reports/export-csv";
+        } else if (cmd === "action:logout") {
+          btnLogout.click();
+        }
+      });
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (cmdPaletteOverlay && cmdPaletteOverlay.classList.contains("show")) {
+        closeCmdPalette();
+      } else if (!loginOverlay.classList.contains("show")) {
+        openCmdPalette();
+      }
+    } else if (e.key === "Escape" && cmdPaletteOverlay && cmdPaletteOverlay.classList.contains("show")) {
+      closeCmdPalette();
+    }
+  });
+
+  if (staffScopePills) {
+    staffScopePills.querySelectorAll(".pill-scope").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        staffScopePills.querySelectorAll(".pill-scope").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        staffScope = pill.dataset.scope || "mine";
+        lastLogSignature = "";
+        fetchLogs();
+      });
+    });
+  }
+
+  document.querySelectorAll("#statusPills .pill-btn").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll("#statusPills .pill-btn").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      filterStatus.value = pill.dataset.status || "Semua";
+      lastLogSignature = "";
+      fetchLogs();
+    });
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => renderLogsTable());
   }
 
   // ==========================================================================
@@ -323,9 +664,14 @@ document.addEventListener("DOMContentLoaded", () => {
   async function fetchLogs() {
     try {
       const statusVal = filterStatus.value;
-      const workerVal = filterWorker.value;
+      let workerVal = filterWorker.value;
 
-      const params = new URLSearchParams({ limit: "50" });
+      // Mode Staff: isolasi otomatis agar hanya melihat insiden miliknya (atau belum diidentifikasi jika memilih Klaim)
+      if (currentUser && currentUser.role === "staff") {
+        workerVal = staffScope === "unassigned" ? "Pekerja Lapangan" : currentUser.name;
+      }
+
+      const params = new URLSearchParams({ limit: "100" });
       if (statusVal && statusVal !== "Semua") params.append("status", statusVal);
       if (workerVal) params.append("worker_name", workerVal);
 
@@ -334,8 +680,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
       const items = data.items || [];
 
-      // Signature diffing
-      const newSignature = `${items.length}-${items.length > 0 ? items[0].id : 0}-${items.map(i => i.confirmation_status).join(",")}`;
+      // Signature diffing lengkap agar perubahan nama/klarifikasi/sanksi langsung terdeteksi
+      const newSignature = items
+        .map((i) => `${i.id}:${i.worker_name}:${i.confirmation_status}:${i.office_decision}:${i.sanction_level}:${i.sanction_points}`)
+        .join("|");
+
       if (newSignature !== lastLogSignature) {
         lastLogSignature = newSignature;
         cachedViolationItems = items;
@@ -346,95 +695,234 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function renderLogsTable() {
-    if (!cachedViolationItems || cachedViolationItems.length === 0) {
-      logsTableBody.innerHTML = `
-        <tr>
-          <td colspan="5" class="empty-table-msg">Belum ada catatan pelanggaran yang sesuai filter.</td>
-        </tr>
-      `;
-      return;
+  function formatWorkerLabel(name) {
+    if (!name || name === "Pekerja Lapangan") {
+      return `<span class="worker-unassigned">Belum Diidentifikasi (CCTV)</span>`;
     }
+    return `<span class="worker-cell">${escapeHtml(name)}</span>`;
+  }
 
-    const fragment = document.createDocumentFragment();
-    const isAdmin = currentUser && currentUser.role === "admin";
+  function buildTableRow(item, isAdmin) {
+    const tr = document.createElement("tr");
+    const timeStr = item.created_at ? item.created_at.split(" ")[1] || item.created_at : "-";
+    const vDetail = formatViolationDetail(item.violation_type);
+    const confPct = Math.round(Number(item.confidence || 0) * 100);
 
-    cachedViolationItems.forEach((item) => {
-      const tr = document.createElement("tr");
+    const tags = [];
+    if (vDetail.hasNoHelmet) tags.push(`<span class="v-tag v-tag-red">Tanpa Helm</span>`);
+    if (vDetail.hasNoVest) tags.push(`<span class="v-tag v-tag-amber">Tanpa Rompi</span>`);
 
-      const timeStr = item.created_at ? item.created_at.split(" ")[1] || item.created_at : "-";
-      const workerDisplay = item.worker_name || "Pekerja Lapangan";
-      const vDetail = formatViolationDetail(item.violation_type);
+    tr.innerHTML = `
+      <td>
+        <img class="table-thumb" src="${escapeHtml(item.image_url)}" alt="Bukti" loading="lazy" data-id="${item.id}">
+      </td>
+      <td class="mono-text" title="${escapeHtml(item.created_at)}">${escapeHtml(timeStr)}</td>
+      <td>${formatWorkerLabel(item.worker_name)}</td>
+      <td><div class="tag-list">${tags.join("")}</div></td>
+      <td class="mono-text">${confPct}%</td>
+      <td>
+        <div class="status-stack">
+          ${getStatusBadge(item.confirmation_status)}
+          ${getSanctionBadge(item)}
+        </div>
+      </td>
+      <td class="col-right">
+        <div class="row-actions">
+          <button type="button" class="btn-action-view" data-id="${item.id}">Tinjau</button>
+          ${isAdmin ? `<button type="button" class="btn-action-delete" data-id="${item.id}">Hapus</button>` : ""}
+        </div>
+      </td>
+    `;
+    return tr;
+  }
 
-      tr.innerHTML = `
-        <td class="mono-text" title="${escapeHtml(item.created_at)}">${escapeHtml(timeStr)}</td>
-        <td><strong>${escapeHtml(workerDisplay)}</strong></td>
-        <td>
-          <div class="violation-detail-cell">
-            <span class="violation-title">${vDetail.title}</span>
-            <span class="violation-subtext mono-text">${vDetail.subtext}</span>
-          </div>
-        </td>
-        <td>${getStatusBadge(item.confirmation_status)}</td>
-        <td>
-          <div class="row-actions">
-            <button type="button" class="btn btn-sm btn-action-view" data-id="${item.id}" title="Buka Berita Acara &amp; Bukti Foto">
-              Detail &amp; Konfirmasi
-            </button>
-            ${isAdmin
-          ? `<button type="button" class="btn btn-sm btn-action-delete" data-id="${item.id}" title="Hapus rekaman ini">
-                    Hapus
-                  </button>`
-          : ""
-        }
-          </div>
-        </td>
-      `;
-
-      fragment.appendChild(tr);
-    });
-
-    logsTableBody.innerHTML = "";
-    logsTableBody.appendChild(fragment);
-
-    // Event listener tombol Detail
-    logsTableBody.querySelectorAll(".btn-action-view").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = parseInt(btn.dataset.id, 10);
+  function bindRowEvents(container) {
+    if (!container) return;
+    container.querySelectorAll(".btn-action-view, .table-thumb, .gallery-card").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = parseInt(el.dataset.id, 10);
         const item = cachedViolationItems.find((i) => i.id === id);
         if (item) openEvidenceModal(item);
       });
     });
 
-    // Event listener tombol Hapus Satuan (Hanya Admin)
-    logsTableBody.querySelectorAll(".btn-action-delete").forEach((btn) => {
-      btn.addEventListener("click", () => {
+    container.querySelectorAll(".btn-action-delete").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
         const id = parseInt(btn.dataset.id, 10);
         handleDeleteSingleViolation(id);
       });
     });
   }
 
-  // Hapus 1 Catatan Pelanggaran
+  function renderLogsTable() {
+    const allItems = cachedViolationItems || [];
+    const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    const filteredItems = query
+      ? allItems.filter((item) =>
+          (item.worker_name || "").toLowerCase().includes(query) ||
+          (item.violation_type || "").toLowerCase().includes(query) ||
+          (item.source_name || "").toLowerCase().includes(query) ||
+          (item.confirmation_status || "").toLowerCase().includes(query) ||
+          (item.sanction_level || "").toLowerCase().includes(query)
+        )
+      : allItems;
+
+    if (feedCountPill) feedCountPill.textContent = allItems.length;
+    const isAdmin = currentUser && currentUser.role === "admin";
+
+    if (recentTableBody) {
+      if (allItems.length === 0) {
+        recentTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">Belum ada catatan pelanggaran.</td></tr>`;
+      } else {
+        const frag = document.createDocumentFragment();
+        allItems.slice(0, 6).forEach((item) => frag.appendChild(buildTableRow(item, isAdmin)));
+        recentTableBody.innerHTML = "";
+        recentTableBody.appendChild(frag);
+        bindRowEvents(recentTableBody);
+      }
+    }
+
+    if (logsTableBody) {
+      if (filteredItems.length === 0) {
+        logsTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">Tidak ada catatan pelanggaran yang sesuai filter.</td></tr>`;
+      } else {
+        const frag = document.createDocumentFragment();
+        filteredItems.forEach((item) => frag.appendChild(buildTableRow(item, isAdmin)));
+        logsTableBody.innerHTML = "";
+        logsTableBody.appendChild(frag);
+        bindRowEvents(logsTableBody);
+      }
+    }
+
+    if (galleryGrid) {
+      if (allItems.length === 0) {
+        galleryGrid.innerHTML = `<div class="empty-gallery">Belum ada foto bukti pelanggaran.</div>`;
+      } else {
+        const frag = document.createDocumentFragment();
+        allItems.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "gallery-card";
+          card.dataset.id = item.id;
+          const timeStr = item.created_at ? item.created_at.split(" ")[1] || item.created_at : "-";
+          const vDetail = formatViolationDetail(item.violation_type);
+          const confPct = Math.round(Number(item.confidence || 0) * 100);
+          const tags = [];
+          if (vDetail.hasNoHelmet) tags.push(`<span class="v-tag v-tag-red">Tanpa Helm</span>`);
+          if (vDetail.hasNoVest) tags.push(`<span class="v-tag v-tag-amber">Tanpa Rompi</span>`);
+
+          card.innerHTML = `
+            <div class="gallery-media">
+              <img src="${escapeHtml(item.image_url)}" alt="Bukti" loading="lazy">
+              <span class="gallery-conf mono-text">${confPct}%</span>
+            </div>
+            <div class="gallery-body">
+              <div class="gallery-top">
+                <span class="gallery-worker">${escapeHtml(item.worker_name || "Pekerja Lapangan")}</span>
+                <span class="gallery-time mono-text">${escapeHtml(timeStr)}</span>
+              </div>
+              <div class="tag-list">${tags.join("")}</div>
+              <div class="gallery-foot">
+                ${getSanctionBadge(item)}
+                <span class="btn-link">Tinjau &rarr;</span>
+              </div>
+            </div>
+          `;
+          frag.appendChild(card);
+        });
+        galleryGrid.innerHTML = "";
+        galleryGrid.appendChild(frag);
+        bindRowEvents(galleryGrid);
+      }
+    }
+  }
+
+  // ==========================================================================
+  // Rekap Kepatuhan & Poin Penalti Pekerja (/api/workers/summary)
+  // ==========================================================================
+  async function fetchWorkersSummary() {
+    if (!workersTableBody) return;
+    try {
+      const res = await fetch("/api/workers/summary");
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = data.items || [];
+
+      // Update Staff Personal Focus Callout jika login sebagai Staff
+      if (staffFocusCard) {
+        if (currentUser && currentUser.role === "staff") {
+          const mySummary = items.find(
+            (w) => w.worker_name.toLowerCase() === currentUser.name.toLowerCase()
+          );
+          const myPending = mySummary ? mySummary.pending_confirmation : 0;
+          const myPoints = mySummary ? mySummary.total_points : 0;
+          const myProven = mySummary ? mySummary.proven_violations : 0;
+          staffFocusTitle.textContent = `Halo, ${currentUser.name}`;
+          staffFocusDesc.textContent = `Status kepatuhan: ${mySummary ? mySummary.compliance_status : "Patuh"} · ${myPending} insiden menunggu konfirmasi · ${myProven} pelanggaran terbukti (${myPoints} poin penalti).`;
+          staffFocusCard.style.display = "flex";
+          if (navBadgePending) {
+            navBadgePending.textContent = myPending;
+            navBadgePending.style.display = myPending > 0 ? "inline-block" : "none";
+          }
+        } else {
+          staffFocusCard.style.display = "none";
+        }
+      }
+
+      if (items.length === 0) {
+        workersTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">Belum ada data pekerja.</td></tr>`;
+        return;
+      }
+
+      workersTableBody.innerHTML = items
+        .map((w) => {
+          let badgeClass = "badge-confirmed";
+          if (w.compliance_status === "Pembinaan") badgeClass = "badge-clarification";
+          else if (w.compliance_status === "Peringatan") badgeClass = "badge-pending";
+          else if (w.compliance_status === "Peringatan Keras" || w.compliance_status === "Kritis") {
+            badgeClass = "badge-danger";
+          }
+
+          return `
+            <tr>
+              <td>${formatWorkerLabel(w.worker_name)}</td>
+              <td class="mono-text">${w.total_incidents}</td>
+              <td class="mono-text">${w.pending_confirmation}</td>
+              <td class="mono-text"><strong>${w.proven_violations}</strong></td>
+              <td class="mono-text"><strong>${w.total_points} poin</strong></td>
+              <td>${escapeHtml(w.recommended_sanction)}</td>
+              <td><span class="status-badge ${badgeClass}">${escapeHtml(w.compliance_status)}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
+    } catch {
+      // Abaikan
+    }
+  }
+
   async function handleDeleteSingleViolation(id) {
     const ok = confirm(`Hapus catatan pelanggaran #${id} beserta foto tangkapan layarnya?`);
     if (!ok) return;
 
     try {
-      const res = await fetch(`/api/logs/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Gagal menghapus catatan pelanggaran.");
+      const res = await apiFetch(`/api/logs/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Gagal menghapus catatan pelanggaran.");
+      }
 
       cachedViolationItems = cachedViolationItems.filter((i) => i.id !== id);
       lastLogSignature = "";
       renderLogsTable();
       fetchStatus();
+      fetchWorkersSummary();
       showToast(`Pelanggaran #${id} berhasil dihapus`, "success");
     } catch (err) {
       showToast(err.message, "danger");
     }
   }
 
-  // Filter change handlers
   filterStatus.addEventListener("change", () => {
     lastLogSignature = "";
     fetchLogs();
@@ -446,23 +934,26 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ==========================================================================
-  // Modal Forensik Bukti Foto & Berita Acara Konfirmasi K3
+  // Modal Berita Acara 2-Tahap (Konfirmasi Pekerja + Sanksi Kantor)
   // ==========================================================================
   function openEvidenceModal(item) {
     const vDetail = formatViolationDetail(item.violation_type);
-    const regCode = `REG: K3-APD-${String(item.id).padStart(4, "0")}`;
+    const regCode = `#K3-APD-${String(item.id).padStart(4, "0")}`;
+    const isAdmin = currentUser && currentUser.role === "admin";
 
     modalIncidentId.textContent = regCode;
-    modalStatusHeaderBadge.outerHTML = getStatusBadge(item.confirmation_status);
+    applyStatusBadgeEl(modalStatusHeaderBadge, item.confirmation_status);
 
     modalImage.src = item.image_url;
     modalHudSource.textContent = item.source_name || "CAM-01 CCTV";
-    modalHudConf.textContent = `CONF: ${Math.round(item.confidence * 100)}%`;
+    modalHudConf.textContent = `CONF: ${Math.round(Number(item.confidence || 0) * 100)}%`;
     modalHudTime.textContent = item.created_at || "-";
 
     btnOpenFullImage.href = item.image_url;
+    if (btnPrintReport) {
+      btnPrintReport.href = `/api/violations/${item.id}/print`;
+    }
 
-    // Evaluasi Komponen APD
     if (vDetail.hasNoHelmet) {
       checkCardHelmet.className = "check-card check-failed";
       checkValHelmet.textContent = "Tidak Terdeteksi";
@@ -483,24 +974,97 @@ document.addEventListener("DOMContentLoaded", () => {
     modalMetaSource.textContent = item.source_name;
     modalMetaWorker.textContent = item.worker_name || "Pekerja Lapangan";
 
-    // Isi Form
+    // Tahap 1: Isi Form Konfirmasi Pekerja
     formViolationId.value = item.id;
+    formStatusNotice.style.display = "none";
+    sanctionStatusNotice.style.display = "none";
 
-    // Jika staff login membuka modal dan nama sebelumnya masih generic, isi otomatis
-    if (currentUser && currentUser.role === "staff" && (!item.worker_name || item.worker_name === "Pekerja Lapangan")) {
-      formWorkerName.value = currentUser.name;
-    } else {
-      formWorkerName.value = item.worker_name || "Pekerja Lapangan";
+    const unassigned = !item.worker_name || item.worker_name === "Pekerja Lapangan" || item.worker_name === "Staff Lapangan";
+    const isOwnIncident = currentUser && (unassigned || item.worker_name.toLowerCase() === currentUser.name.toLowerCase());
+    const isFinalDecided = (item.office_decision || "Menunggu Review") !== "Menunggu Review";
+
+    // Admin Quick-Assign Box
+    if (adminAssignBox) {
+      if (isAdmin) {
+        adminAssignBox.style.display = "flex";
+        if (assignWorkerSelect && !unassigned) {
+          const matchingOpt = Array.from(assignWorkerSelect.options).find(
+            (o) => o.value.toLowerCase() === item.worker_name.toLowerCase()
+          );
+          if (matchingOpt) assignWorkerSelect.value = matchingOpt.value;
+        }
+      } else {
+        adminAssignBox.style.display = "none";
+      }
     }
 
-    formConfirmStatus.value = item.confirmation_status || "Menunggu Konfirmasi";
-    formClarification.value = item.clarification || "";
-    formStatusNotice.style.display = "none";
+    if (!isAdmin) {
+      formWorkerName.value = unassigned && currentUser ? currentUser.name : item.worker_name;
+      formWorkerName.readOnly = true;
 
-    // Summary Box Audit Trail
+      if (!isOwnIncident) {
+        staffOwnershipNotice.textContent = `Insiden ini tercatat atas nama ${item.worker_name}. Anda hanya dapat melihat detail tanpa mengubah konfirmasi milik pekerja lain.`;
+        staffOwnershipNotice.style.display = "block";
+        formConfirmStatus.disabled = true;
+        formClarification.disabled = true;
+        btnSubmitConfirm.disabled = true;
+      } else if (isFinalDecided) {
+        staffOwnershipNotice.textContent = `Berita acara ini sudah diputus final oleh Pihak Kantor (${item.office_decision}). Konfirmasi tidak dapat diubah lagi.`;
+        staffOwnershipNotice.style.display = "block";
+        formConfirmStatus.disabled = true;
+        formClarification.disabled = true;
+        btnSubmitConfirm.disabled = true;
+      } else {
+        staffOwnershipNotice.style.display = "none";
+        formConfirmStatus.disabled = false;
+        formClarification.disabled = false;
+        btnSubmitConfirm.disabled = false;
+      }
+
+      // Pastikan dropdown staff default ke pilihan yang valid untuk staff
+      const curSt = item.confirmation_status;
+      if (curSt === "Dikonfirmasi (Mengakui)" || curSt === "Bantahan / Klarifikasi") {
+        formConfirmStatus.value = curSt;
+      } else {
+        formConfirmStatus.value = "Dikonfirmasi (Mengakui)";
+      }
+    } else {
+      staffOwnershipNotice.style.display = "none";
+      formWorkerName.value = item.worker_name || "Pekerja Lapangan";
+      formWorkerName.readOnly = false;
+      formConfirmStatus.disabled = false;
+      formClarification.disabled = false;
+      btnSubmitConfirm.disabled = false;
+      formConfirmStatus.value = item.confirmation_status || "Menunggu Konfirmasi";
+    }
+
+    formClarification.value = item.clarification || "";
+
+    // Tahap 2: Keputusan & Sanksi Kantor (Admin interaktif vs Staff read-only)
+    if (isAdmin) {
+      adminSanctionSection.style.display = "flex";
+      staffSanctionReadonly.style.display = "none";
+      formOfficeDecision.value = item.office_decision || "Menunggu Review";
+      formSanctionLevel.value = item.sanction_level || "Belum Ditetapkan";
+      formOfficeNotes.value = item.office_notes || "";
+      syncSanctionDropdownState();
+    } else {
+      adminSanctionSection.style.display = "none";
+      staffSanctionReadonly.style.display = "flex";
+      applyOfficeDecisionEl(readonlyOfficeDecision, item.office_decision || "Menunggu Review");
+      readonlyDecidedAt.textContent = item.decided_at || "Belum diputus";
+      readonlySanctionLevel.textContent = `${item.sanction_level || "Belum Ditetapkan"} (${item.sanction_points || 0} poin)`;
+      readonlyOfficeNotes.textContent =
+        item.office_notes ||
+        (item.decided_by
+          ? `Ditetapkan oleh ${item.decided_by}.`
+          : "Menunggu peninjauan dan penetapan sanksi dari Pengawas K3 / Pihak Kantor.");
+    }
+
+    // Ringkasan Konfirmasi Tersimpan
     if (item.confirmed_at && item.confirmed_at !== "-") {
       confirmedSummaryBox.style.display = "flex";
-      summaryStatusBadge.outerHTML = getStatusBadge(item.confirmation_status);
+      applyStatusBadgeEl(summaryStatusBadge, item.confirmation_status);
       summaryConfirmedAt.textContent = item.confirmed_at;
       summaryClarificationText.textContent = item.clarification || "(Tidak ada catatan khusus)";
     } else {
@@ -511,6 +1075,27 @@ document.addEventListener("DOMContentLoaded", () => {
     evidenceModal.setAttribute("aria-hidden", "false");
   }
 
+  function syncSanctionDropdownState() {
+    if (!formOfficeDecision || !formSanctionLevel) return;
+    const dec = formOfficeDecision.value;
+    if (dec === "Bantahan Diterima") {
+      formSanctionLevel.value = "Tidak Ada Sanksi";
+      formSanctionLevel.disabled = true;
+    } else if (dec === "Menunggu Review") {
+      formSanctionLevel.value = "Belum Ditetapkan";
+      formSanctionLevel.disabled = true;
+    } else {
+      formSanctionLevel.disabled = false;
+      if (formSanctionLevel.value === "Belum Ditetapkan" || formSanctionLevel.value === "Tidak Ada Sanksi") {
+        formSanctionLevel.value = "Teguran Lisan";
+      }
+    }
+  }
+
+  if (formOfficeDecision) {
+    formOfficeDecision.addEventListener("change", syncSanctionDropdownState);
+  }
+
   function closeEvidenceModal() {
     evidenceModal.classList.remove("show");
     evidenceModal.setAttribute("aria-hidden", "true");
@@ -519,42 +1104,73 @@ document.addEventListener("DOMContentLoaded", () => {
 
   btnModalClose.addEventListener("click", closeEvidenceModal);
   btnModalCloseFooter.addEventListener("click", closeEvidenceModal);
-
   evidenceModal.addEventListener("click", (e) => {
     if (e.target === evidenceModal) closeEvidenceModal();
   });
-
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && evidenceModal.classList.contains("show")) {
-      closeEvidenceModal();
-    }
+    if (e.key === "Escape" && evidenceModal.classList.contains("show")) closeEvidenceModal();
   });
 
-  // Submit Konfirmasi Pihak Terlanggar
+  // Admin Quick-Assign Pekerja (tanpa memalsukan konfirmasi)
+  if (btnAssignWorker && assignWorkerSelect) {
+    btnAssignWorker.addEventListener("click", async () => {
+      const violationId = formViolationId.value;
+      const targetWorker = assignWorkerSelect.value;
+      if (!violationId || !targetWorker) return;
+
+      btnAssignWorker.disabled = true;
+      btnAssignWorker.textContent = "Menugaskan...";
+      try {
+        const res = await apiFetch(`/api/violations/${violationId}/assign`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ worker_name: targetWorker }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "Gagal menugaskan pekerja.");
+        }
+        const data = await res.json();
+        if (data.item) {
+          const idx = cachedViolationItems.findIndex((i) => i.id === parseInt(violationId, 10));
+          if (idx !== -1) cachedViolationItems[idx] = data.item;
+          modalMetaWorker.textContent = data.item.worker_name;
+          formWorkerName.value = data.item.worker_name;
+          renderLogsTable();
+        }
+        lastLogSignature = "";
+        fetchWorkersSummary();
+        showToast(`Insiden #${violationId} ditugaskan ke ${targetWorker}`, "success");
+      } catch (err) {
+        showToast(err.message, "danger");
+      } finally {
+        btnAssignWorker.disabled = false;
+        btnAssignWorker.textContent = "Tugaskan Pekerja";
+      }
+    });
+  }
+
+  // Submit Tahap 1: Konfirmasi Pekerja
   formConfirmViolation.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (isSubmittingConfirm) return;
 
     const violationId = formViolationId.value;
-    const workerName = formWorkerName.value.trim();
-    const status = formConfirmStatus.value;
-    const clarification = formClarification.value.trim();
-
     if (!violationId) return;
 
     isSubmittingConfirm = true;
     btnSubmitConfirm.disabled = true;
-    btnSubmitConfirm.textContent = "Menyimpan Berita Acara...";
+    btnSubmitConfirm.textContent = "Menyimpan...";
     formStatusNotice.style.display = "none";
 
     try {
-      const res = await fetch(`/api/violations/${violationId}/confirm`, {
+      const res = await apiFetch(`/api/violations/${violationId}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          status: status,
-          clarification: clarification,
-          worker_name: workerName,
+          status: formConfirmStatus.value,
+          clarification: formClarification.value.trim(),
+          worker_name: formWorkerName.value.trim(),
         }),
       });
 
@@ -565,22 +1181,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const data = await res.json();
       formStatusNotice.className = "form-notice success";
-      formStatusNotice.textContent = "Berita acara konfirmasi berhasil disimpan!";
+      formStatusNotice.textContent = "Konfirmasi pekerja berhasil disimpan.";
       formStatusNotice.style.display = "block";
+      showToast(`Konfirmasi insiden #${violationId} tersimpan`, "success");
 
-      showToast(`Berita Acara #${violationId} berhasil diverifikasi`, "success");
-
-      // Update cache
-      const itemIndex = cachedViolationItems.findIndex((i) => i.id === parseInt(violationId, 10));
-      if (itemIndex !== -1 && data.item) {
-        cachedViolationItems[itemIndex] = data.item;
+      if (data.item) {
+        const idx = cachedViolationItems.findIndex((i) => i.id === parseInt(violationId, 10));
+        if (idx !== -1) cachedViolationItems[idx] = data.item;
+        applyStatusBadgeEl(modalStatusHeaderBadge, data.item.confirmation_status);
+        modalMetaWorker.textContent = data.item.worker_name;
         renderLogsTable();
       }
-
       lastLogSignature = "";
-      setTimeout(() => {
-        closeEvidenceModal();
-      }, 700);
+      fetchStatus();
+      fetchWorkersSummary();
     } catch (err) {
       formStatusNotice.className = "form-notice error";
       formStatusNotice.textContent = err.message;
@@ -589,31 +1203,85 @@ document.addEventListener("DOMContentLoaded", () => {
     } finally {
       isSubmittingConfirm = false;
       btnSubmitConfirm.disabled = false;
-      btnSubmitConfirm.textContent = "Simpan Berita Acara";
+      btnSubmitConfirm.textContent = "Simpan Konfirmasi";
     }
   });
 
+  // Submit Tahap 2: Keputusan & Sanksi Kantor (Khusus Admin)
+  if (formOfficeSanction) {
+    formOfficeSanction.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (isSubmittingSanction) return;
+
+      const violationId = formViolationId.value;
+      if (!violationId) return;
+
+      isSubmittingSanction = true;
+      btnSubmitSanction.disabled = true;
+      btnSubmitSanction.textContent = "Menetapkan Sanksi...";
+      sanctionStatusNotice.style.display = "none";
+
+      try {
+        const res = await apiFetch(`/api/violations/${violationId}/sanction`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            office_decision: formOfficeDecision.value,
+            sanction_level: formSanctionLevel.value,
+            office_notes: formOfficeNotes.value.trim(),
+            worker_name: formWorkerName.value.trim(),
+          }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "Gagal menetapkan sanksi kantor.");
+        }
+
+        const data = await res.json();
+        sanctionStatusNotice.className = "form-notice success";
+        sanctionStatusNotice.textContent = `Keputusan kantor & sanksi (${data.item.sanction_level}) berhasil ditetapkan!`;
+        sanctionStatusNotice.style.display = "block";
+        showToast(`Sanksi insiden #${violationId} ditetapkan: ${data.item.sanction_level}`, "success");
+
+        if (data.item) {
+          const idx = cachedViolationItems.findIndex((i) => i.id === parseInt(violationId, 10));
+          if (idx !== -1) cachedViolationItems[idx] = data.item;
+          renderLogsTable();
+        }
+        lastLogSignature = "";
+        fetchStatus();
+        fetchWorkersSummary();
+      } catch (err) {
+        sanctionStatusNotice.className = "form-notice error";
+        sanctionStatusNotice.textContent = err.message;
+        sanctionStatusNotice.style.display = "block";
+        showToast(err.message, "danger");
+      } finally {
+        isSubmittingSanction = false;
+        btnSubmitSanction.disabled = false;
+        btnSubmitSanction.textContent = "Tetapkan Sanksi Kantor";
+      }
+    });
+  }
+
   // ==========================================================================
-  // Kontrol Video (Unggah MP4, Sampel, Webcam, Hentikan)
+  // Kontrol Video (Admin Only — Dilindungi RBAC Token)
   // ==========================================================================
-  btnUpload.addEventListener("click", () => {
-    videoFileInput.click();
-  });
+  btnUpload.addEventListener("click", () => videoFileInput.click());
 
   videoFileInput.addEventListener("change", async () => {
     const file = videoFileInput.files[0];
     if (!file) return;
 
     showError("");
-    const originalText = btnUpload.textContent;
-    btnUpload.textContent = "Memuat Video...";
     btnUpload.disabled = true;
 
     const formData = new FormData();
     formData.append("file", file);
 
     try {
-      const res = await fetch("/api/stream/upload", {
+      const res = await apiFetch("/api/stream/upload", {
         method: "POST",
         body: formData,
       });
@@ -624,12 +1292,12 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       showToast(`Rekaman ${file.name} berhasil diputar`, "success");
+      fetchSampleVideos();
       fetchStatus();
     } catch (err) {
       showError(err.message);
       showToast(err.message, "danger");
     } finally {
-      btnUpload.textContent = originalText;
       btnUpload.disabled = false;
       videoFileInput.value = "";
     }
@@ -639,12 +1307,17 @@ document.addEventListener("DOMContentLoaded", () => {
     showError("");
     btnSample.disabled = true;
     try {
-      const res = await fetch("/api/stream/sample", { method: "POST" });
+      const selected = sampleVideoSelect ? sampleVideoSelect.value : "";
+      const url = selected
+        ? `/api/stream/sample?filename=${encodeURIComponent(selected)}`
+        : "/api/stream/sample";
+      const res = await apiFetch(url, { method: "POST" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.detail || "Gagal memutar video sampel.");
       }
-      showToast("Video sampel konstruksi diputar", "success");
+      const data = await res.json();
+      showToast(`Memutar sampel: ${data.source}`, "success");
       fetchStatus();
     } catch (err) {
       showError(err.message);
@@ -658,7 +1331,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showError("");
     btnWebcam.disabled = true;
     try {
-      const res = await fetch("/api/stream/webcam", { method: "POST" });
+      const res = await apiFetch("/api/stream/webcam", { method: "POST" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.detail || "Kamera lokal gagal dibuka.");
@@ -677,9 +1350,11 @@ document.addEventListener("DOMContentLoaded", () => {
     showError("");
     btnStop.disabled = true;
     try {
-      await fetch("/api/stream/stop", { method: "POST" });
-      showToast("Streaming dihentikan", "info");
-      fetchStatus();
+      const res = await apiFetch("/api/stream/stop", { method: "POST" });
+      if (res.ok) {
+        showToast("Streaming dihentikan", "info");
+        fetchStatus();
+      }
     } catch {
       // Abaikan
     } finally {
@@ -687,7 +1362,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Hapus Semua Riwayat Sekaligus (Admin Only)
   btnClearLogs.addEventListener("click", async () => {
     const confirmed = confirm(
       "Apakah Anda yakin ingin menghapus SELURUH riwayat pelanggaran dan seluruh file foto bukti tangkapan layar?"
@@ -695,20 +1369,22 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!confirmed) return;
 
     try {
-      const res = await fetch("/api/logs", { method: "DELETE" });
-      if (res.ok) {
-        cachedViolationItems = [];
-        lastLogSignature = "";
-        renderLogsTable();
-        fetchStatus();
-        showToast("Seluruh riwayat berhasil dibersihkan", "success");
+      const res = await apiFetch("/api/logs", { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Gagal membersihkan riwayat.");
       }
-    } catch {
-      showToast("Gagal membersihkan riwayat", "danger");
+      cachedViolationItems = [];
+      lastLogSignature = "";
+      renderLogsTable();
+      fetchStatus();
+      fetchWorkersSummary();
+      showToast("Seluruh riwayat berhasil dibersihkan", "success");
+    } catch (err) {
+      showToast(err.message, "danger");
     }
   });
 
-  // Utility Escaping HTML
   function escapeHtml(str) {
     if (!str) return "";
     return String(str)
@@ -719,9 +1395,12 @@ document.addEventListener("DOMContentLoaded", () => {
       .replace(/'/g, "&#39;");
   }
 
-  // Inisialisasi Pertama Kali & Interval Polling
+  // Inisialisasi
+  restoreSession();
+  fetchSampleVideos();
   fetchStatus();
   fetchLogs();
+  fetchWorkersSummary();
 
   setInterval(fetchStatus, 1500);
   setInterval(fetchLogs, 1500);

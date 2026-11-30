@@ -26,14 +26,20 @@ FALLBACK_MODEL_PATH = "yolov8n.pt"
 MAX_FRAME_WIDTH = 960
 INFERENCE_STRIDE = 2
 VIOLATION_COOLDOWN_SECONDS = 5.0
+MIN_CONSECUTIVE_VIOLATION_FRAMES = 3  # Wajib konsisten 3 frame inferensi berturut-turut sebelum dicatat
 
-# Nilai Ambang Batas Confidence
-CONF_THRESHOLD_HELMET_POSITIVE = 0.65  # Kepatuhan Helm minimal 65% agar topi kain/topi rimba tidak lolos
-CONF_THRESHOLD_VEST_POSITIVE = 0.45    # Kepatuhan Rompi 45%
-CONF_THRESHOLD_POSITIVE = 0.45         # Nilai default kepatuhan umum
-CONF_THRESHOLD_NEGATIVE = 0.35         # Pelanggaran (Tanpa Helm/Rompi) sensitif di 35% agar responsif di CCTV dan webcam
+# Nilai Ambang Batas Confidence (Dikalibrasi untuk mengurangi false positive topi & close-up webcam)
+CONF_THRESHOLD_HELMET_POSITIVE = 0.78  # Ketat agar topi kain/baseball cap tidak lolos sebagai helm
+CONF_THRESHOLD_VEST_POSITIVE = 0.50    # Kepatuhan rompi keselamatan
+CONF_THRESHOLD_POSITIVE = 0.50         # Nilai default kepatuhan umum
+CONF_THRESHOLD_NO_HELMET = 0.50        # Pelanggaran tanpa helm
+CONF_THRESHOLD_NO_VEST = 0.58          # Pelanggaran tanpa rompi lebih ketat agar tidak salah deteksi di webcam
+CONF_THRESHOLD_NEGATIVE = 0.50         # Fallback threshold negatif umum
 CONF_THRESHOLD_PERSON = 0.45
 CONF_THRESHOLD_ITEM = 0.45
+
+# Resolusi konflik overlap (IoU) antara kelas positif vs negatif
+CONFLICT_IOU_THRESHOLD = 0.30
 
 # Mode Deteksi
 MODE_DIRECT_CLASSES = "DIRECT_CLASSES"
@@ -47,4 +53,3 @@ EXPLICIT_NEGATIVE_KEYWORDS = [
 ]
 HELMET_POSITIVE_KEYWORDS = ["hardhat", "helmet"]
 VEST_POSITIVE_KEYWORDS = ["safety vest", "vest"]
-

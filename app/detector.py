@@ -20,14 +20,18 @@ from app.config import (
     CONF_THRESHOLD_HELMET_POSITIVE,
     CONF_THRESHOLD_ITEM,
     CONF_THRESHOLD_NEGATIVE,
+    CONF_THRESHOLD_NO_HELMET,
+    CONF_THRESHOLD_NO_VEST,
     CONF_THRESHOLD_PERSON,
     CONF_THRESHOLD_POSITIVE,
     CONF_THRESHOLD_VEST_POSITIVE,
+    CONFLICT_IOU_THRESHOLD,
     EXPLICIT_NEGATIVE_KEYWORDS,
     FALLBACK_MODEL_PATH,
     HELMET_POSITIVE_KEYWORDS,
     INFERENCE_STRIDE,
     MAX_FRAME_WIDTH,
+    MIN_CONSECUTIVE_VIOLATION_FRAMES,
     MODE_BODY_ESTIMATION,
     MODE_DIRECT_CLASSES,
     MODE_FALLBACK_DEMO,
@@ -58,6 +62,7 @@ class VideoStreamManager:
         self.latest_frame: Optional[bytes] = None
 
         self.last_violation_time: Dict[str, float] = {}
+        self.violation_streak: Dict[str, int] = {}
         self.cached_detections: List[Dict[str, Any]] = []
 
         # Muat Model YOLOv8 dan tentukan mode deteksi adaptif
@@ -188,6 +193,10 @@ class VideoStreamManager:
                 pass
             return False
 
+        # Kembalikan posisi frame ke awal untuk file video agar frame pertama tidak terlewat
+        if not isinstance(source, int):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+
         self.cap = cap
         self.source = source
         self.source_name = source_name
@@ -216,6 +225,7 @@ class VideoStreamManager:
         self.source_name = "Belum Dipilih"
         self.fps = 0.0
         self.cached_detections = []
+        self.violation_streak.clear()
         with self.lock:
             self.latest_frame = None
         return True
@@ -279,8 +289,7 @@ class VideoStreamManager:
             if frame_idx % INFERENCE_STRIDE == 0:
                 detections, violations = self._process_inference(frame)
                 self.cached_detections = detections
-                if violations:
-                    self._record_violations(frame, violations)
+                self._update_and_record_violations(frame, violations)
             else:
                 detections = self.cached_detections
 
@@ -326,40 +335,90 @@ class VideoStreamManager:
             norm_name = self.norm_names.get(cls_id, "")
             raw_boxes.append({"cls_id": cls_id, "name": norm_name, "conf": conf, "xyxy": xyxy})
 
-        # Mode A: Model dengan kelas pelanggaran eksplisit
+        frame_h, frame_w = frame.shape[:2]
+
+        # Mode A: Model dengan kelas pelanggaran eksplisit (dilengkapi IoU conflict & torso guard)
         if self.detection_mode == MODE_DIRECT_CLASSES:
+            candidates: List[Dict[str, Any]] = []
             for item in raw_boxes:
                 name, conf, xyxy = item["name"], item["conf"], item["xyxy"]
                 is_neg = any(neg in name for neg in EXPLICIT_NEGATIVE_KEYWORDS)
                 is_pos = any(pos in name for pos in HELMET_POSITIVE_KEYWORDS + VEST_POSITIVE_KEYWORDS) and not is_neg
 
-                if is_neg and conf >= CONF_THRESHOLD_NEGATIVE:
-                    if any(h in name for h in HELMET_POSITIVE_KEYWORDS):
-                        v_type = "Tanpa Helm"
-                    elif any(v in name for v in VEST_POSITIVE_KEYWORDS):
-                        v_type = "Tanpa Rompi"
-                    else:
-                        v_type = f"Pelanggaran: {name.title()}"
+                if is_neg:
+                    is_helm_neg = any(h in name for h in HELMET_POSITIVE_KEYWORDS)
+                    is_vest_neg = any(v in name for v in VEST_POSITIVE_KEYWORDS)
 
-                    detections.append({
+                    if is_helm_neg:
+                        if conf < CONF_THRESHOLD_NO_HELMET:
+                            continue
+                        v_type = "Tanpa Helm"
+                        group = "helmet"
+                    elif is_vest_neg:
+                        if conf < CONF_THRESHOLD_NO_VEST:
+                            continue
+                        # Torso Visibility Guard: abaikan no-vest jika hanya close-up wajah/bahu terpotong
+                        if not self._is_valid_torso_box(xyxy, frame_h, frame_w):
+                            continue
+                        v_type = "Tanpa Rompi"
+                        group = "vest"
+                    else:
+                        if conf < CONF_THRESHOLD_NEGATIVE:
+                            continue
+                        v_type = f"Pelanggaran: {name.title()}"
+                        group = "other"
+
+                    candidates.append({
                         "box": xyxy,
+                        "conf": conf,
+                        "group": group,
+                        "is_violation": True,
+                        "type": v_type,
                         "label": f"{v_type} {int(conf * 100)}%",
                         "color": COLOR_RED,
-                    })
-                    violations.append({
-                        "type": v_type,
-                        "conf": conf,
                     })
                 elif is_pos:
                     is_helm = any(h in name for h in HELMET_POSITIVE_KEYWORDS)
                     req_conf = CONF_THRESHOLD_HELMET_POSITIVE if is_helm else CONF_THRESHOLD_VEST_POSITIVE
                     if conf >= req_conf:
                         display_label = "Helm" if is_helm else "Rompi"
-                        detections.append({
+                        candidates.append({
                             "box": xyxy,
+                            "conf": conf,
+                            "group": "helmet" if is_helm else "vest",
+                            "is_violation": False,
+                            "type": display_label,
                             "label": f"{display_label} {int(conf * 100)}%",
                             "color": COLOR_GREEN,
                         })
+
+            # Resolusi konflik IoU: jika positif & negatif tumpang tindih pada objek sama, ambil confidence tertinggi
+            candidates.sort(key=lambda c: c["conf"], reverse=True)
+            resolved: List[Dict[str, Any]] = []
+            for cand in candidates:
+                conflict = False
+                for kept in resolved:
+                    if (
+                        cand["group"] == kept["group"]
+                        and cand["group"] in ("helmet", "vest")
+                        and self._compute_iou(cand["box"], kept["box"]) >= CONFLICT_IOU_THRESHOLD
+                    ):
+                        conflict = True
+                        break
+                if not conflict:
+                    resolved.append(cand)
+
+            for item in resolved:
+                detections.append({
+                    "box": item["box"],
+                    "label": item["label"],
+                    "color": item["color"],
+                })
+                if item["is_violation"]:
+                    violations.append({
+                        "type": item["type"],
+                        "conf": item["conf"],
+                    })
 
         # Mode B: Model person + APD positif
         elif self.detection_mode == MODE_BODY_ESTIMATION:
@@ -485,6 +544,76 @@ class VideoStreamManager:
                 cv2.LINE_AA,
             )
         return frame
+
+    @staticmethod
+    def _compute_iou(box_a: List[int], box_b: List[int]) -> float:
+        """Menghitung Intersection over Union (IoU) antara dua bounding box [x1, y1, x2, y2]."""
+        x1 = max(box_a[0], box_b[0])
+        y1 = max(box_a[1], box_b[1])
+        x2 = min(box_a[2], box_b[2])
+        y2 = min(box_a[3], box_b[3])
+
+        inter_w = max(0, x2 - x1)
+        inter_h = max(0, y2 - y1)
+        inter_area = inter_w * inter_h
+        if inter_area <= 0:
+            return 0.0
+
+        area_a = max(0, box_a[2] - box_a[0]) * max(0, box_a[3] - box_a[1])
+        area_b = max(0, box_b[2] - box_b[0]) * max(0, box_b[3] - box_b[1])
+        union = area_a + area_b - inter_area
+        return float(inter_area / union) if union > 0 else 0.0
+
+    @staticmethod
+    def _is_valid_torso_box(xyxy: List[int], frame_h: int, frame_w: int) -> bool:
+        """
+        Torso Visibility Guard:
+        Menolak deteksi 'Tanpa Rompi' palsu pada close-up kepala/bahu di webcam
+        (kotak terlalu kecil atau terpotong pendek di tepi bawah frame).
+        """
+        x1, y1, x2, y2 = xyxy
+        bw = max(0, x2 - x1)
+        bh = max(0, y2 - y1)
+
+        if bw < frame_w * 0.03 or bh < frame_h * 0.05:
+            return False
+
+        # Jika menempel tepi bawah frame dan tingginya terlalu pendek dibanding lebarnya (hanya bahu/kerah)
+        touches_bottom = y2 >= frame_h * 0.97
+        if touches_bottom and bh < frame_h * 0.28 and (bh / max(bw, 1)) < 0.65:
+            return False
+
+        return True
+
+    def _update_and_record_violations(self, frame: np.ndarray, violations: List[Dict[str, Any]]) -> None:
+        """
+        Multi-Frame Confirmation:
+        Hanya mencatat pelanggaran jika konsisten terdeteksi minimal MIN_CONSECUTIVE_VIOLATION_FRAMES
+        frame inferensi berturut-turut untuk memangkas false positive sesaat.
+        """
+        present_types = {v["type"] for v in violations}
+
+        # Reset streak untuk tipe pelanggaran yang sudah tidak muncul di frame ini
+        for existing_type in list(self.violation_streak.keys()):
+            if existing_type not in present_types:
+                self.violation_streak[existing_type] = 0
+
+        # Tambah streak untuk tipe pelanggaran yang muncul
+        confirmed_violations: List[Dict[str, Any]] = []
+        best_by_type: Dict[str, Dict[str, Any]] = {}
+        for v in violations:
+            vt = v["type"]
+            if vt not in best_by_type or v["conf"] > best_by_type[vt]["conf"]:
+                best_by_type[vt] = v
+
+        for vt, best_v in best_by_type.items():
+            streak = self.violation_streak.get(vt, 0) + 1
+            self.violation_streak[vt] = streak
+            if streak >= MIN_CONSECUTIVE_VIOLATION_FRAMES:
+                confirmed_violations.append(best_v)
+
+        if confirmed_violations:
+            self._record_violations(frame, confirmed_violations)
 
     def _record_violations(self, frame: np.ndarray, violations: List[Dict[str, Any]]) -> None:
         """Menyimpan gambar bukti dan entri database jika melewati cooldown 5 detik."""
