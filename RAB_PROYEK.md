@@ -13,8 +13,8 @@
 | **A** | **BIAYA TENAGA KERJA (SUMBER DAYA MANUSIA)** | | | | | |
 | 1 | Project Manager (PM) | 3 | Orang/Bulan | 3.500.000 | 10.500.000 | Koordinasi tim, WBS, perancangan SOP alur sanksi K3 & laporan |
 | 2 | Computer Vision / AI Engineer | 2 | Orang/Bulan | 4.000.000 | 8.000.000 | Pipeline YOLOv8, kalibrasi threshold, Torso Guard, IoU Resolver, Multi-Frame & 5 video sampel |
-| 3 | Fullstack Web Developer | 3 | Orang/Bulan | 3.500.000 | 10.500.000 | FastAPI RBAC, SQLite WAL, UI ruang kontrol, berita acara 2-tahap, cetak SP & CSV |
-| 4 | QA & Testing Specialist | 1.5 | Orang/Bulan | 2.500.000 | 3.750.000 | Pengujian E2E multi-role (Admin/Staff), uji alur sanksi, cetak SP & stres test |
+| 3 | Fullstack Web Developer | 3 | Orang/Bulan | 3.500.000 | 10.500.000 | FastAPI RBAC 3-Role, SQLite WAL, UI ruang kontrol, berita acara 3-tahap, cetak SP 3 tanda tangan & ekspor Excel (.xlsx) |
+| 4 | QA & Testing Specialist | 1.5 | Orang/Bulan | 2.500.000 | 3.750.000 | Pengujian E2E 3-role (Operator/Staff/Manajer), uji privasi Staff, alur sanksi, cetak SP & stres test |
 | | **Subtotal Biaya SDM** | | | | **32.750.000** | |
 | | | | | | | |
 | **B** | **BIAYA PERANGKAT KERAS & INFRASTRUKTUR (HARDWARE)** | | | | | |
@@ -30,7 +30,7 @@
 | 1 | Sewa Cloud VPS Server (Sinkronisasi & Backup Log) | 3 | Bulan | 200.000 | 600.000 | Server cloud pemantauan jarak jauh |
 | 2 | Domain & Sertifikat SSL Publik | 1 | Tahun | 250.000 | 250.000 | Akses aman dashboard manajemen terpusat |
 | 3 | Cloud Storage Backup (Dataset Video & Log Bukti) | 3 | Bulan | 150.000 | 450.000 | Penyimpanan arsip foto pelanggaran K3 |
-| 4 | Paket Tools Spreadsheet & Arsip PDF Berita Acara | 1 | Paket | 300.000 | 300.000 | Pengolahan ekspor CSV/Excel laporan kepatuhan & arsip digital SP |
+| 4 | Paket Tools Spreadsheet & Arsip PDF Berita Acara | 1 | Paket | 300.000 | 300.000 | Pengolahan ekspor Excel (.xlsx) 2-sheet laporan kepatuhan & arsip digital SP |
 | | **Subtotal Biaya Software & Cloud** | | | | **1.600.000** | |
 | | | | | | | |
 | **D** | **BIAYA OPERASIONAL & PENGUJIAN LAPANGAN** | | | | | |
