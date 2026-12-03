@@ -292,6 +292,10 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
+    if (filterStatus) filterStatus.value = "Semua";
+    if (filterWorker) filterWorker.value = "";
+    if (searchInput) searchInput.value = "";
+
     cachedViolationItems = [];
     lastLogSignature = null;
     fetchLogs();
@@ -1310,7 +1314,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (idx !== -1) cachedViolationItems[idx] = data.item;
         applyStatusBadgeEl(modalStatusHeaderBadge, data.item.confirmation_status);
         modalMetaWorker.textContent = data.item.worker_name;
-        if (confirmedSummaryBox && data.item.confirmed_at) {
+        if (confirmedSummaryBox && data.item.confirmed_at && data.item.confirmed_at !== "-") {
           confirmedSummaryBox.style.display = "flex";
           applyStatusBadgeEl(summaryStatusBadge, data.item.confirmation_status);
           summaryConfirmedAt.textContent = data.item.confirmed_at;
@@ -1373,6 +1377,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (data.item) {
           const idx = cachedViolationItems.findIndex((i) => i.id === parseInt(violationId, 10));
           if (idx !== -1) cachedViolationItems[idx] = data.item;
+          modalMetaWorker.textContent = data.item.worker_name;
           renderLogsTable();
         }
         lastLogSignature = null;
