@@ -107,7 +107,13 @@ project kelompok/
 
 ## Panduan Instalasi & Menjalankan
 
-### 1. Clone Repositori & Aktifkan Virtual Environment
+### Cara Tercepat di Windows (1-Klik — Direkomendasikan)
+1. Pastikan **Python 3.10 / 3.11 / 3.12** sudah terpasang di laptop.
+2. **Klik 2x file `JALANKAN_SISTEM.bat`** di folder utama proyek.
+3. Skrip otomatis menyiapkan `.venv`, memasang `requirements.txt` (hanya sekali di awal), menyalakan server lokal, dan langsung membuka browser ke **[http://127.0.0.1:8000](http://127.0.0.1:8000)**.
+
+### Cara Manual (Terminal / PowerShell)
+#### 1. Aktifkan Virtual Environment
 ```powershell
 git clone https://github.com/makimaa1/sistem-pemantauan-apd.git
 cd sistem-pemantauan-apd
