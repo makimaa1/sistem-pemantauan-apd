@@ -31,6 +31,16 @@ VALID_OFFICE_DECISIONS = [
     "Menunggu Review",
     "Terbukti Melanggar",
     "Bantahan Diterima",
+    "Dibatalkan (False Positive)",
+]
+
+VALID_PROPOSED_SANCTIONS = [
+    "Belum Diusulkan",
+    "Teguran Lisan",
+    "Surat Peringatan 1 (SP-1)",
+    "Surat Peringatan 2 (SP-2)",
+    "SP-3 / Skorsing",
+    "Usulkan Batal (False Positive)",
 ]
 
 VALID_SANCTION_LEVELS = list(SANCTION_POINTS_MAP.keys())
@@ -64,7 +74,11 @@ def init_db() -> None:
                 sanction_points INTEGER DEFAULT 0,
                 office_notes TEXT DEFAULT '',
                 decided_by TEXT DEFAULT '',
-                decided_at TEXT DEFAULT ''
+                decided_at TEXT DEFAULT '',
+                assigned_by TEXT DEFAULT '',
+                assigned_at TEXT DEFAULT '',
+                proposed_sanction TEXT DEFAULT 'Belum Diusulkan',
+                operator_notes TEXT DEFAULT ''
             );
             """
         )
@@ -84,6 +98,10 @@ def init_db() -> None:
             ("office_notes", "TEXT DEFAULT ''"),
             ("decided_by", "TEXT DEFAULT ''"),
             ("decided_at", "TEXT DEFAULT ''"),
+            ("assigned_by", "TEXT DEFAULT ''"),
+            ("assigned_at", "TEXT DEFAULT ''"),
+            ("proposed_sanction", "TEXT DEFAULT 'Belum Diusulkan'"),
+            ("operator_notes", "TEXT DEFAULT ''"),
         ]
         for col_name, col_def in migrations:
             if col_name not in existing_cols:
@@ -104,7 +122,11 @@ def _select_columns_sql() -> str:
                COALESCE(sanction_points, 0) AS sanction_points,
                COALESCE(office_notes, '') AS office_notes,
                COALESCE(decided_by, '') AS decided_by,
-               COALESCE(decided_at, '') AS decided_at
+               COALESCE(decided_at, '') AS decided_at,
+               COALESCE(assigned_by, '') AS assigned_by,
+               COALESCE(assigned_at, '') AS assigned_at,
+               COALESCE(NULLIF(TRIM(proposed_sanction), ''), 'Belum Diusulkan') AS proposed_sanction,
+               COALESCE(operator_notes, '') AS operator_notes
         FROM violation_logs
     """
 
@@ -150,14 +172,19 @@ def get_recent_violations(
     worker_name: Optional[str] = None,
     status: Optional[str] = None,
     office_decision: Optional[str] = None,
+    exact_worker: bool = False,
 ) -> List[Dict[str, Any]]:
     """Mengambil daftar pelanggaran terbaru dengan filter opsional."""
     query = _select_columns_sql() + " WHERE 1=1"
     params: List[Any] = []
 
     if worker_name:
-        query += " AND worker_name LIKE ?"
-        params.append(f"%{worker_name}%")
+        if exact_worker:
+            query += " AND LOWER(COALESCE(NULLIF(TRIM(worker_name), ''), 'Pekerja Lapangan')) = LOWER(?)"
+            params.append(worker_name.strip())
+        else:
+            query += " AND worker_name LIKE ?"
+            params.append(f"%{worker_name}%")
     if status and status != "Semua":
         query += " AND confirmation_status = ?"
         params.append(status)
@@ -185,16 +212,37 @@ def get_violation_by_id(violation_id: int) -> Optional[Dict[str, Any]]:
         return dict(row) if row else None
 
 
-def assign_violation_worker(violation_id: int, worker_name: str) -> bool:
-    """Menugaskan nama pekerja ke insiden tanpa mengubah status konfirmasi pekerja."""
+def assign_violation_worker(
+    violation_id: int,
+    worker_name: str,
+    assigned_by: str = "",
+    proposed_sanction: str = "Belum Diusulkan",
+    operator_notes: str = "",
+) -> bool:
+    """
+    Menugaskan nama pekerja & usulan sanksi oleh Operator CCTV tanpa mengubah konfirmasi pekerja
+    dan tanpa mengesahkan keputusan final (Segregation of Duties).
+    """
+    assigned_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with _get_connection() as conn:
         cursor = conn.execute(
             """
             UPDATE violation_logs
-            SET worker_name = ?
+            SET worker_name = ?,
+                assigned_by = ?,
+                assigned_at = ?,
+                proposed_sanction = ?,
+                operator_notes = ?
             WHERE id = ?;
             """,
-            (worker_name.strip(), violation_id),
+            (
+                worker_name.strip(),
+                assigned_by.strip(),
+                assigned_at,
+                proposed_sanction.strip() or "Belum Diusulkan",
+                operator_notes.strip(),
+                violation_id,
+            ),
         )
         conn.commit()
         return cursor.rowcount > 0
@@ -279,8 +327,8 @@ def update_violation_sanction(
     """Menetapkan keputusan final pihak kantor/pemberi kerja dan sanksi K3."""
     decided_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # Jika bantahan diterima, pastikan sanksi 0 dan Tidak Ada Sanksi
-    if office_decision == "Bantahan Diterima":
+    # Jika bantahan diterima / false positive, pastikan sanksi 0 dan Tidak Ada Sanksi
+    if office_decision in ("Bantahan Diterima", "Dibatalkan (False Positive)"):
         sanction_level = "Tidak Ada Sanksi"
         sanction_points = 0
     elif office_decision == "Menunggu Review":
@@ -399,7 +447,7 @@ def get_worker_compliance_summary(registered_workers: List[str]) -> List[Dict[st
                 COUNT(*) AS total_incidents,
                 SUM(CASE WHEN confirmation_status = 'Menunggu Konfirmasi' OR confirmation_status IS NULL THEN 1 ELSE 0 END) AS pending_confirmation,
                 SUM(CASE WHEN office_decision = 'Terbukti Melanggar' THEN 1 ELSE 0 END) AS proven_violations,
-                SUM(CASE WHEN office_decision = 'Bantahan Diterima' OR confirmation_status = 'Dibatalkan Admin' THEN 1 ELSE 0 END) AS dismissed_count,
+                SUM(CASE WHEN office_decision IN ('Bantahan Diterima', 'Dibatalkan (False Positive)') OR confirmation_status = 'Dibatalkan Admin' THEN 1 ELSE 0 END) AS dismissed_count,
                 SUM(CASE WHEN office_decision = 'Terbukti Melanggar' THEN COALESCE(sanction_points, 0) ELSE 0 END) AS total_points,
                 MAX(CASE WHEN office_decision = 'Terbukti Melanggar' THEN decided_at ELSE '' END) AS last_sanction_at
             FROM violation_logs
@@ -470,7 +518,11 @@ def get_all_violations_for_export() -> List[Dict[str, Any]]:
                    COALESCE(sanction_points, 0) AS sanction_points,
                    COALESCE(NULLIF(TRIM(office_notes), ''), '-') AS office_notes,
                    COALESCE(NULLIF(TRIM(decided_by), ''), '-') AS decided_by,
-                   COALESCE(NULLIF(TRIM(decided_at), ''), '-') AS decided_at
+                   COALESCE(NULLIF(TRIM(decided_at), ''), '-') AS decided_at,
+                   COALESCE(NULLIF(TRIM(assigned_by), ''), '-') AS assigned_by,
+                   COALESCE(NULLIF(TRIM(assigned_at), ''), '-') AS assigned_at,
+                   COALESCE(NULLIF(TRIM(proposed_sanction), ''), 'Belum Diusulkan') AS proposed_sanction,
+                   COALESCE(NULLIF(TRIM(operator_notes), ''), '-') AS operator_notes
             FROM violation_logs
             ORDER BY id ASC;
             """

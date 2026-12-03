@@ -24,15 +24,15 @@ App Shell 2 kolom (**Sidebar Matte Charcoal `256px`** + **Main Workspace Warm-St
    - Grid atas proporsional (`1.35fr 1fr`): kiri **Kamera Pemantau** (`max-height: 350px`) + dropdown 5 video sampel akurat + kontrol input; kanan **Executive Safety Scorecard** (Hero Verification Ring + daftar breakdown metrik + ratio bar Helm vs Rompi).
    - Bawah full-width: Tabel **Insiden Terbaru** lengkap dengan thumbnail bukti, status konfirmasi, dan badge sanksi kantor.
 2. **Riwayat Insiden**:
-   - Filter pill 1-klik, pencarian real-time, toggle khusus Staff (*Insiden Saya* vs *Belum Diidentifikasi*), ekspor CSV, dan hapus semua (khusus Admin).
+   - Filter pill 1-klik, pencarian real-time, toggle khusus Staff (*Insiden Saya* vs *Belum Diidentifikasi*), ekspor Excel `.xlsx` (Operator/Manajer), dan hapus semua (khusus Manajer).
 3. **Galeri Bukti**:
    - Grid kartu foto tangkapan layar CCTV ala Verkada; klik kartu untuk langsung membuka modal berita acara.
 4. **Rekap Pekerja & Sanksi**:
-   - Tabel akumulasi insiden, pelanggaran terbukti, poin penalti, rekomendasi eskalasi sanksi, dan status kepatuhan per pekerja.
+   - Tabel akumulasi insiden, pelanggaran terbukti, poin penalti, rekomendasi eskalasi sanksi, dan status kepatuhan (untuk Staff hanya menampilkan rekap pribadinya).
 
-## 4. Interaktivitas & Modal 2-Tahap (`static/app.js`)
-- **Command Palette (`Ctrl + K`)**: Navigasi cepat antar halaman, ekspor CSV, dan logout.
-- **Modal Berita Acara 2-Tahap**:
+## 4. Interaktivitas & Modal 3-Tahap (`static/app.js`)
+- **Command Palette (`Ctrl + K`)**: Navigasi cepat antar halaman, ekspor Excel `.xlsx` (Operator/Manajer), dan logout.
+- **Modal Berita Acara 3-Tahap (*Segregation of Duties*)**:
   - Kiri: foto bukti, evaluasi komponen Helm & Rompi, dan metadata kejadian.
-  - Kanan: Panel **Identifikasi Pekerja** (khusus Admin), **Tahap 01 (Konfirmasi Pekerja)**, **Tahap 02 (Keputusan & Sanksi Kantor — interaktif untuk Admin, read-only untuk Staff)**, serta tombol **Cetak Berita Acara / SP** (`templates/print_report.html`).
-- Polling `1500ms` dengan signature diffing lengkap (ID, nama pekerja, status konfirmasi, keputusan kantor, sanksi, poin) agar pembaruan tampil real-time tanpa mereset scroll.
+  - Kanan: **Tahap 01 (Operator CCTV — Identifikasi & Usulan Sanksi)**, **Tahap 02 (Konfirmasi Pekerja — hanya editable oleh Staff terlapor)**, **Tahap 03 (Validasi & Pengesahan Atasan — interaktif hanya untuk Manajer K3, read-only untuk Operator & Staff)**, serta tombol **Cetak Berita Acara / SP** (`templates/print_report.html` dengan 3 kolom tanda tangan).
+- Polling `1500ms` dengan signature diffing lengkap + pembersihan DOM total saat logout/ganti akun agar data sesi sebelumnya tidak pernah bocor.

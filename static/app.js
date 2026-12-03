@@ -12,7 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentUser = null;
   let authToken = sessionStorage.getItem("apd_token") || "";
   let cachedViolationItems = [];
-  let lastLogSignature = "";
+  let lastLogSignature = null;
   let staffScope = "mine";
   let isSubmittingConfirm = false;
   let isSubmittingSanction = false;
@@ -91,10 +91,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnViewAllIncidents = document.getElementById("btnViewAllIncidents");
   const btnClearLogs = document.getElementById("btnClearLogs");
 
-  // Elemen Admin Quick-Assign Pekerja
+  // Elemen Tahap 01: Operator CCTV (Identifikasi & Usulan Sanksi)
   const adminAssignBox = document.getElementById("adminAssignBox");
   const assignWorkerSelect = document.getElementById("assignWorkerSelect");
+  const assignProposedSanction = document.getElementById("assignProposedSanction");
+  const assignOperatorNotes = document.getElementById("assignOperatorNotes");
+  const operatorLockNotice = document.getElementById("operatorLockNotice");
   const btnAssignWorker = document.getElementById("btnAssignWorker");
+
+  const operatorReportReadonly = document.getElementById("operatorReportReadonly");
+  const readonlyAssignedAt = document.getElementById("readonlyAssignedAt");
+  const readonlyAssignedBy = document.getElementById("readonlyAssignedBy");
+  const readonlyProposedSanction = document.getElementById("readonlyProposedSanction");
+  const readonlyOperatorNotes = document.getElementById("readonlyOperatorNotes");
 
   // Elemen Modal Berita Acara & Sanksi Kantor
   const evidenceModal = document.getElementById("evidenceModal");
@@ -196,8 +205,19 @@ document.addEventListener("DOMContentLoaded", () => {
   function clearLocalSession(showExpiredMsg = false) {
     currentUser = null;
     authToken = "";
+    cachedViolationItems = [];
+    lastLogSignature = null;
     sessionStorage.removeItem("apd_user");
     sessionStorage.removeItem("apd_token");
+
+    // Bersihkan seluruh DOM data sesi sebelumnya agar tidak bocor saat ganti akun
+    if (recentTableBody) recentTableBody.innerHTML = "";
+    if (logsTableBody) logsTableBody.innerHTML = "";
+    if (galleryGrid) galleryGrid.innerHTML = "";
+    if (workersTableBody) workersTableBody.innerHTML = "";
+    if (staffFocusCard) staffFocusCard.style.display = "none";
+    if (feedCountPill) feedCountPill.textContent = "0";
+
     loginUsername.value = "";
     loginPassword.value = "";
     loginError.style.display = showExpiredMsg ? "block" : "none";
@@ -211,24 +231,46 @@ document.addEventListener("DOMContentLoaded", () => {
   function applyUserPermissions() {
     if (!currentUser) return;
 
-    const isAdmin = currentUser.role === "admin";
+    const role = currentUser.role;
+    const isOperator = role === "operator";
+    const isManager = role === "manager";
+    const isStaff = role === "staff";
 
-    headerUserRole.textContent = isAdmin ? "ADMIN" : "STAFF";
-    headerUserRole.className = `user-role-tag ${isAdmin ? "user-role-admin" : "user-role-staff"}`;
+    if (isOperator) {
+      headerUserRole.textContent = "OPERATOR";
+      headerUserRole.className = "user-role-tag user-role-admin";
+    } else if (isManager) {
+      headerUserRole.textContent = "VALIDATOR";
+      headerUserRole.className = "user-role-tag user-role-manager";
+    } else {
+      headerUserRole.textContent = "STAFF";
+      headerUserRole.className = "user-role-tag user-role-staff";
+    }
+
     headerUserName.textContent = currentUser.name;
     if (headerUserAvatar) {
       headerUserAvatar.textContent = (currentUser.name || "U").trim().charAt(0).toUpperCase();
     }
 
-    if (isAdmin) {
+    if (isOperator) {
       adminVideoControls.style.display = "flex";
       staffVideoInfo.style.display = "none";
+      btnClearLogs.style.display = "none";
+      if (staffScopePills) staffScopePills.style.display = "none";
+      if (filterWorker) filterWorker.style.display = "inline-block";
+    } else if (isManager) {
+      adminVideoControls.style.display = "none";
+      staffVideoInfo.style.display = "block";
+      staffVideoInfo.textContent =
+        "Mode Manajer K3 (Validator Pihak Ketiga) — Anda berwenang memvalidasi bukti & mengesahkan sanksi SP. Kontrol kamera berada di bawah Operator CCTV.";
       btnClearLogs.style.display = "inline-flex";
       if (staffScopePills) staffScopePills.style.display = "none";
       if (filterWorker) filterWorker.style.display = "inline-block";
-    } else {
+    } else if (isStaff) {
       adminVideoControls.style.display = "none";
       staffVideoInfo.style.display = "block";
+      staffVideoInfo.textContent =
+        "Mode Pekerja Lapangan — Anda dapat memantau feed dan mengisi konfirmasi/klarifikasi pada insiden atas nama Anda.";
       btnClearLogs.style.display = "none";
       staffScope = "mine";
       if (staffScopePills) {
@@ -240,13 +282,18 @@ document.addEventListener("DOMContentLoaded", () => {
       if (filterWorker) filterWorker.style.display = "none";
     }
 
-    // Batasi opsi dropdown status konfirmasi sesuai role
-    formConfirmStatus.querySelectorAll("option[data-admin-only='true']").forEach((opt) => {
-      opt.hidden = !isAdmin;
-      opt.disabled = !isAdmin;
+    // Privasi Ekspor CSV: hanya Operator & Manajer yang dapat mengunduh rekap seluruh pekerja
+    document.querySelectorAll('a[href^="/api/reports/export-csv"]').forEach((link) => {
+      if (isStaff) {
+        link.style.display = "none";
+      } else {
+        link.style.display = "";
+        link.href = `/api/reports/export-csv?token=${encodeURIComponent(authToken || "")}`;
+      }
     });
 
-    lastLogSignature = "";
+    cachedViolationItems = [];
+    lastLogSignature = null;
     fetchLogs();
     fetchWorkersSummary();
   }
@@ -416,7 +463,7 @@ document.addEventListener("DOMContentLoaded", () => {
         metricVest.textContent = noVest;
         metricPending.textContent = pending;
 
-        if (navBadgePending && (!currentUser || currentUser.role === "admin")) {
+        if (navBadgePending && (!currentUser || currentUser.role !== "staff")) {
           navBadgePending.textContent = pending;
           navBadgePending.style.display = pending > 0 ? "inline-block" : "none";
         }
@@ -496,13 +543,17 @@ document.addEventListener("DOMContentLoaded", () => {
   function getSanctionBadge(item) {
     const dec = item.office_decision || "Menunggu Review";
     const lvl = item.sanction_level || "Belum Ditetapkan";
+    const prop = item.proposed_sanction || "Belum Diusulkan";
     if (dec === "Terbukti Melanggar") {
       return `<span class="status-badge badge-danger">${escapeHtml(lvl)}</span>`;
     }
-    if (dec === "Bantahan Diterima") {
+    if (dec === "Bantahan Diterima" || dec === "Dibatalkan (False Positive)") {
       return `<span class="status-badge badge-confirmed">Bebas Sanksi</span>`;
     }
-    return `<span class="status-badge badge-dismissed">Belum Diputus</span>`;
+    if (prop && prop !== "Belum Diusulkan") {
+      return `<span class="status-badge badge-clarification">Usulan: ${escapeHtml(prop)}</span>`;
+    }
+    return `<span class="status-badge badge-dismissed">Menunggu Validator</span>`;
   }
 
   function applyStatusBadgeEl(el, status) {
@@ -526,13 +577,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!el) return;
     if (decision === "Terbukti Melanggar") {
       el.className = "status-badge badge-danger";
-      el.textContent = "Terbukti Melanggar";
+      el.textContent = "Terbukti Melanggar (Disahkan)";
     } else if (decision === "Bantahan Diterima") {
       el.className = "status-badge badge-confirmed";
       el.textContent = "Bantahan Diterima (Bebas Sanksi)";
+    } else if (decision === "Dibatalkan (False Positive)") {
+      el.className = "status-badge badge-confirmed";
+      el.textContent = "Dibatalkan (False Positive)";
     } else {
       el.className = "status-badge badge-pending";
-      el.textContent = "Menunggu Review Kantor";
+      el.textContent = "Menunggu Validasi Atasan";
     }
   }
 
@@ -611,7 +665,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (cmd.startsWith("view:")) {
           switchView(cmd.replace("view:", ""));
         } else if (cmd === "action:export") {
-          window.location.href = "/api/reports/export-csv";
+          if (currentUser && currentUser.role === "staff") {
+            showToast("Ekspor CSV seluruh pekerja hanya tersedia untuk Operator & Manajer K3.", "warning");
+          } else {
+            window.location.href = `/api/reports/export-csv?token=${encodeURIComponent(authToken || "")}`;
+          }
         } else if (cmd === "action:logout") {
           btnLogout.click();
         }
@@ -638,7 +696,7 @@ document.addEventListener("DOMContentLoaded", () => {
         staffScopePills.querySelectorAll(".pill-scope").forEach((p) => p.classList.remove("active"));
         pill.classList.add("active");
         staffScope = pill.dataset.scope || "mine";
-        lastLogSignature = "";
+        lastLogSignature = null;
         fetchLogs();
       });
     });
@@ -649,7 +707,7 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll("#statusPills .pill-btn").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       filterStatus.value = pill.dataset.status || "Semua";
-      lastLogSignature = "";
+      lastLogSignature = null;
       fetchLogs();
     });
   });
@@ -662,6 +720,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Polling & Render Riwayat Pelanggaran (/api/logs)
   // ==========================================================================
   async function fetchLogs() {
+    if (!currentUser || !authToken) return;
     try {
       const statusVal = filterStatus.value;
       let workerVal = filterWorker.value;
@@ -675,14 +734,17 @@ document.addEventListener("DOMContentLoaded", () => {
       if (statusVal && statusVal !== "Semua") params.append("status", statusVal);
       if (workerVal) params.append("worker_name", workerVal);
 
-      const res = await fetch(`/api/logs?${params.toString()}`);
+      const res = await apiFetch(`/api/logs?${params.toString()}`);
       if (!res.ok) return;
       const data = await res.json();
       const items = data.items || [];
 
-      // Signature diffing lengkap agar perubahan nama/klarifikasi/sanksi langsung terdeteksi
+      // Signature diffing lengkap agar perubahan laporan operator/klarifikasi/sanksi langsung terdeteksi
       const newSignature = items
-        .map((i) => `${i.id}:${i.worker_name}:${i.confirmation_status}:${i.office_decision}:${i.sanction_level}:${i.sanction_points}`)
+        .map(
+          (i) =>
+            `${i.id}:${i.worker_name}:${i.assigned_by}:${i.proposed_sanction}:${i.operator_notes}:${i.confirmation_status}:${i.office_decision}:${i.sanction_level}:${i.sanction_points}`
+        )
         .join("|");
 
       if (newSignature !== lastLogSignature) {
@@ -769,14 +831,14 @@ document.addEventListener("DOMContentLoaded", () => {
       : allItems;
 
     if (feedCountPill) feedCountPill.textContent = allItems.length;
-    const isAdmin = currentUser && currentUser.role === "admin";
+    const canDelete = currentUser && currentUser.role === "manager";
 
     if (recentTableBody) {
       if (allItems.length === 0) {
         recentTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">Belum ada catatan pelanggaran.</td></tr>`;
       } else {
         const frag = document.createDocumentFragment();
-        allItems.slice(0, 6).forEach((item) => frag.appendChild(buildTableRow(item, isAdmin)));
+        allItems.slice(0, 6).forEach((item) => frag.appendChild(buildTableRow(item, canDelete)));
         recentTableBody.innerHTML = "";
         recentTableBody.appendChild(frag);
         bindRowEvents(recentTableBody);
@@ -788,7 +850,7 @@ document.addEventListener("DOMContentLoaded", () => {
         logsTableBody.innerHTML = `<tr><td colspan="7" class="empty-cell">Tidak ada catatan pelanggaran yang sesuai filter.</td></tr>`;
       } else {
         const frag = document.createDocumentFragment();
-        filteredItems.forEach((item) => frag.appendChild(buildTableRow(item, isAdmin)));
+        filteredItems.forEach((item) => frag.appendChild(buildTableRow(item, canDelete)));
         logsTableBody.innerHTML = "";
         logsTableBody.appendChild(frag);
         bindRowEvents(logsTableBody);
@@ -841,9 +903,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // Rekap Kepatuhan & Poin Penalti Pekerja (/api/workers/summary)
   // ==========================================================================
   async function fetchWorkersSummary() {
-    if (!workersTableBody) return;
+    if (!workersTableBody || !currentUser || !authToken) return;
     try {
-      const res = await fetch("/api/workers/summary");
+      const res = await apiFetch("/api/workers/summary");
       if (!res.ok) return;
       const data = await res.json();
       const items = data.items || [];
@@ -913,7 +975,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       cachedViolationItems = cachedViolationItems.filter((i) => i.id !== id);
-      lastLogSignature = "";
+      lastLogSignature = null;
       renderLogsTable();
       fetchStatus();
       fetchWorkersSummary();
@@ -924,12 +986,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   filterStatus.addEventListener("change", () => {
-    lastLogSignature = "";
+    lastLogSignature = null;
     fetchLogs();
   });
 
   filterWorker.addEventListener("change", () => {
-    lastLogSignature = "";
+    lastLogSignature = null;
     fetchLogs();
   });
 
@@ -939,7 +1001,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function openEvidenceModal(item) {
     const vDetail = formatViolationDetail(item.violation_type);
     const regCode = `#K3-APD-${String(item.id).padStart(4, "0")}`;
-    const isAdmin = currentUser && currentUser.role === "admin";
+    const role = currentUser ? currentUser.role : "";
+    const isOperator = role === "operator";
+    const isManager = role === "manager";
+    const isStaff = role === "staff";
 
     modalIncidentId.textContent = regCode;
     applyStatusBadgeEl(modalStatusHeaderBadge, item.confirmation_status);
@@ -951,7 +1016,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     btnOpenFullImage.href = item.image_url;
     if (btnPrintReport) {
-      btnPrintReport.href = `/api/violations/${item.id}/print`;
+      btnPrintReport.href = `/api/violations/${item.id}/print?token=${encodeURIComponent(authToken || "")}`;
     }
 
     if (vDetail.hasNoHelmet) {
@@ -982,25 +1047,69 @@ document.addEventListener("DOMContentLoaded", () => {
     const unassigned = !item.worker_name || item.worker_name === "Pekerja Lapangan" || item.worker_name === "Staff Lapangan";
     const isOwnIncident = currentUser && (unassigned || item.worker_name.toLowerCase() === currentUser.name.toLowerCase());
     const isFinalDecided = (item.office_decision || "Menunggu Review") !== "Menunggu Review";
+    const hasStaffConfirmed = (item.confirmation_status || "Menunggu Konfirmasi") !== "Menunggu Konfirmasi";
 
-    // Admin Quick-Assign Box
-    if (adminAssignBox) {
-      if (isAdmin) {
+    // TAHAP 01: Laporan & Usulan Operator CCTV
+    if (adminAssignBox && operatorReportReadonly) {
+      if (isOperator) {
         adminAssignBox.style.display = "flex";
+        operatorReportReadonly.style.display = "none";
+
         if (assignWorkerSelect && !unassigned) {
           const matchingOpt = Array.from(assignWorkerSelect.options).find(
             (o) => o.value.toLowerCase() === item.worker_name.toLowerCase()
           );
           if (matchingOpt) assignWorkerSelect.value = matchingOpt.value;
         }
+        if (assignProposedSanction) {
+          assignProposedSanction.value = item.proposed_sanction || "Belum Diusulkan";
+        }
+        if (assignOperatorNotes) {
+          assignOperatorNotes.value = item.operator_notes || "";
+        }
+
+        if (isFinalDecided) {
+          if (operatorLockNotice) {
+            operatorLockNotice.textContent = `Insiden ini sudah disahkan oleh Manajer K3 (${item.office_decision}). Laporan Operator terkunci.`;
+            operatorLockNotice.style.display = "block";
+          }
+          assignWorkerSelect.disabled = true;
+          if (assignProposedSanction) assignProposedSanction.disabled = true;
+          if (assignOperatorNotes) assignOperatorNotes.disabled = true;
+          btnAssignWorker.disabled = true;
+        } else if (hasStaffConfirmed && !unassigned) {
+          if (operatorLockNotice) {
+            operatorLockNotice.textContent = `Pekerja (${item.worker_name}) sudah mengirim konfirmasi. Nama terlapor terkunci demi integritas bukti; Anda masih dapat memperbarui usulan sanksi.`;
+            operatorLockNotice.style.display = "block";
+          }
+          assignWorkerSelect.disabled = true;
+          if (assignProposedSanction) assignProposedSanction.disabled = false;
+          if (assignOperatorNotes) assignOperatorNotes.disabled = false;
+          btnAssignWorker.disabled = false;
+        } else {
+          if (operatorLockNotice) operatorLockNotice.style.display = "none";
+          assignWorkerSelect.disabled = false;
+          if (assignProposedSanction) assignProposedSanction.disabled = false;
+          if (assignOperatorNotes) assignOperatorNotes.disabled = false;
+          btnAssignWorker.disabled = false;
+        }
       } else {
         adminAssignBox.style.display = "none";
+        operatorReportReadonly.style.display = "flex";
+        if (readonlyAssignedAt) readonlyAssignedAt.textContent = item.assigned_at || "Deteksi Otomatis";
+        if (readonlyAssignedBy) readonlyAssignedBy.textContent = item.assigned_by || "Sistem CCTV (Belum Ditugaskan Operator)";
+        if (readonlyProposedSanction) readonlyProposedSanction.textContent = item.proposed_sanction || "Belum Diusulkan";
+        if (readonlyOperatorNotes) {
+          readonlyOperatorNotes.textContent =
+            item.operator_notes || "Belum ada catatan lapangan tambahan dari Operator CCTV.";
+        }
       }
     }
 
-    if (!isAdmin) {
+    // TAHAP 02: Konfirmasi & Klarifikasi Pekerja (HANYA editable oleh Staff terlapor!)
+    formWorkerName.readOnly = true;
+    if (isStaff) {
       formWorkerName.value = unassigned && currentUser ? currentUser.name : item.worker_name;
-      formWorkerName.readOnly = true;
 
       if (!isOwnIncident) {
         staffOwnershipNotice.textContent = `Insiden ini tercatat atas nama ${item.worker_name}. Anda hanya dapat melihat detail tanpa mengubah konfirmasi milik pekerja lain.`;
@@ -1009,7 +1118,7 @@ document.addEventListener("DOMContentLoaded", () => {
         formClarification.disabled = true;
         btnSubmitConfirm.disabled = true;
       } else if (isFinalDecided) {
-        staffOwnershipNotice.textContent = `Berita acara ini sudah diputus final oleh Pihak Kantor (${item.office_decision}). Konfirmasi tidak dapat diubah lagi.`;
+        staffOwnershipNotice.textContent = `Berita acara ini sudah disahkan final oleh Manajer K3 (${item.office_decision}). Konfirmasi tidak dapat diubah lagi.`;
         staffOwnershipNotice.style.display = "block";
         formConfirmStatus.disabled = true;
         formClarification.disabled = true;
@@ -1021,7 +1130,6 @@ document.addEventListener("DOMContentLoaded", () => {
         btnSubmitConfirm.disabled = false;
       }
 
-      // Pastikan dropdown staff default ke pilihan yang valid untuk staff
       const curSt = item.confirmation_status;
       if (curSt === "Dikonfirmasi (Mengakui)" || curSt === "Bantahan / Klarifikasi") {
         formConfirmStatus.value = curSt;
@@ -1029,19 +1137,25 @@ document.addEventListener("DOMContentLoaded", () => {
         formConfirmStatus.value = "Dikonfirmasi (Mengakui)";
       }
     } else {
-      staffOwnershipNotice.style.display = "none";
+      // Operator & Manajer tidak boleh memalsukan konfirmasi pekerja (Segregation of Duties)
       formWorkerName.value = item.worker_name || "Pekerja Lapangan";
-      formWorkerName.readOnly = false;
-      formConfirmStatus.disabled = false;
-      formClarification.disabled = false;
-      btnSubmitConfirm.disabled = false;
-      formConfirmStatus.value = item.confirmation_status || "Menunggu Konfirmasi";
+      staffOwnershipNotice.textContent =
+        "Pemisahan Tugas (Anti-Curang): Hanya Pekerja Lapangan terlapor yang berhak mengisi atau mengubah pernyataan konfirmasi.";
+      staffOwnershipNotice.style.display = "block";
+      formConfirmStatus.disabled = true;
+      formClarification.disabled = true;
+      btnSubmitConfirm.disabled = true;
+      const curSt = item.confirmation_status;
+      formConfirmStatus.value =
+        curSt === "Dikonfirmasi (Mengakui)" || curSt === "Bantahan / Klarifikasi"
+          ? curSt
+          : "Dikonfirmasi (Mengakui)";
     }
 
     formClarification.value = item.clarification || "";
 
-    // Tahap 2: Keputusan & Sanksi Kantor (Admin interaktif vs Staff read-only)
-    if (isAdmin) {
+    // TAHAP 03: Validasi & Pengesahan Atasan (Hanya Manajer K3 yang interaktif; Operator & Staff read-only)
+    if (isManager) {
       adminSanctionSection.style.display = "flex";
       staffSanctionReadonly.style.display = "none";
       formOfficeDecision.value = item.office_decision || "Menunggu Review";
@@ -1052,13 +1166,13 @@ document.addEventListener("DOMContentLoaded", () => {
       adminSanctionSection.style.display = "none";
       staffSanctionReadonly.style.display = "flex";
       applyOfficeDecisionEl(readonlyOfficeDecision, item.office_decision || "Menunggu Review");
-      readonlyDecidedAt.textContent = item.decided_at || "Belum diputus";
+      readonlyDecidedAt.textContent = item.decided_at || "Belum disahkan";
       readonlySanctionLevel.textContent = `${item.sanction_level || "Belum Ditetapkan"} (${item.sanction_points || 0} poin)`;
       readonlyOfficeNotes.textContent =
         item.office_notes ||
         (item.decided_by
-          ? `Ditetapkan oleh ${item.decided_by}.`
-          : "Menunggu peninjauan dan penetapan sanksi dari Pengawas K3 / Pihak Kantor.");
+          ? `Disahkan oleh ${item.decided_by}.`
+          : "Menunggu validasi & pengesahan dari Manajer K3 (Validator Pihak Ketiga).");
     }
 
     // Ringkasan Konfirmasi Tersimpan
@@ -1078,7 +1192,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function syncSanctionDropdownState() {
     if (!formOfficeDecision || !formSanctionLevel) return;
     const dec = formOfficeDecision.value;
-    if (dec === "Bantahan Diterima") {
+    if (dec === "Bantahan Diterima" || dec === "Dibatalkan (False Positive)") {
       formSanctionLevel.value = "Tidak Ada Sanksi";
       formSanctionLevel.disabled = true;
     } else if (dec === "Menunggu Review") {
@@ -1111,24 +1225,30 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Escape" && evidenceModal.classList.contains("show")) closeEvidenceModal();
   });
 
-  // Admin Quick-Assign Pekerja (tanpa memalsukan konfirmasi)
+  // Tahap 01: Operator CCTV — Identifikasi Pekerja & Ajukan Usulan Sanksi
   if (btnAssignWorker && assignWorkerSelect) {
     btnAssignWorker.addEventListener("click", async () => {
       const violationId = formViolationId.value;
       const targetWorker = assignWorkerSelect.value;
+      const proposedSanction = assignProposedSanction ? assignProposedSanction.value : "Belum Diusulkan";
+      const operatorNotes = assignOperatorNotes ? assignOperatorNotes.value.trim() : "";
       if (!violationId || !targetWorker) return;
 
       btnAssignWorker.disabled = true;
-      btnAssignWorker.textContent = "Menugaskan...";
+      btnAssignWorker.textContent = "Mengirim Laporan...";
       try {
         const res = await apiFetch(`/api/violations/${violationId}/assign`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ worker_name: targetWorker }),
+          body: JSON.stringify({
+            worker_name: targetWorker,
+            proposed_sanction: proposedSanction,
+            operator_notes: operatorNotes,
+          }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.detail || "Gagal menugaskan pekerja.");
+          throw new Error(err.detail || "Gagal mengirim laporan operator.");
         }
         const data = await res.json();
         if (data.item) {
@@ -1138,14 +1258,14 @@ document.addEventListener("DOMContentLoaded", () => {
           formWorkerName.value = data.item.worker_name;
           renderLogsTable();
         }
-        lastLogSignature = "";
+        lastLogSignature = null;
         fetchWorkersSummary();
-        showToast(`Insiden #${violationId} ditugaskan ke ${targetWorker}`, "success");
+        showToast(`Laporan #${violationId} ditugaskan ke ${targetWorker} (${proposedSanction})`, "success");
       } catch (err) {
         showToast(err.message, "danger");
       } finally {
         btnAssignWorker.disabled = false;
-        btnAssignWorker.textContent = "Tugaskan Pekerja";
+        btnAssignWorker.textContent = "Kirim Laporan & Usulan";
       }
     });
   }
@@ -1190,9 +1310,15 @@ document.addEventListener("DOMContentLoaded", () => {
         if (idx !== -1) cachedViolationItems[idx] = data.item;
         applyStatusBadgeEl(modalStatusHeaderBadge, data.item.confirmation_status);
         modalMetaWorker.textContent = data.item.worker_name;
+        if (confirmedSummaryBox && data.item.confirmed_at) {
+          confirmedSummaryBox.style.display = "flex";
+          applyStatusBadgeEl(summaryStatusBadge, data.item.confirmation_status);
+          summaryConfirmedAt.textContent = data.item.confirmed_at;
+          summaryClarificationText.textContent = data.item.clarification || "(Tidak ada catatan khusus)";
+        }
         renderLogsTable();
       }
-      lastLogSignature = "";
+      lastLogSignature = null;
       fetchStatus();
       fetchWorkersSummary();
     } catch (err) {
@@ -1249,7 +1375,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (idx !== -1) cachedViolationItems[idx] = data.item;
           renderLogsTable();
         }
-        lastLogSignature = "";
+        lastLogSignature = null;
         fetchStatus();
         fetchWorkersSummary();
       } catch (err) {
@@ -1375,7 +1501,7 @@ document.addEventListener("DOMContentLoaded", () => {
         throw new Error(err.detail || "Gagal membersihkan riwayat.");
       }
       cachedViolationItems = [];
-      lastLogSignature = "";
+      lastLogSignature = null;
       renderLogsTable();
       fetchStatus();
       fetchWorkersSummary();

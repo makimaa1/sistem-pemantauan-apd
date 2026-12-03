@@ -26,6 +26,7 @@ from app.database import (
     SANCTION_POINTS_MAP,
     VALID_CONFIRMATION_STATUSES,
     VALID_OFFICE_DECISIONS,
+    VALID_PROPOSED_SANCTIONS,
     VALID_SANCTION_LEVELS,
     assign_violation_worker,
     clear_all_violations,
@@ -44,9 +45,11 @@ from app.detector import VideoStreamManager
 stream_manager = VideoStreamManager()
 server_shutdown_event = asyncio.Event()
 
-# Database pengguna statis untuk demonstrasi role (Kata sandi: 123)
+# Database pengguna statis untuk demonstrasi 3 role Segregation of Duties (Kata sandi: 123)
 USERS_DB: Dict[str, Dict[str, str]] = {
-    "admin": {"password": "123", "role": "admin", "name": "Administrator K3"},
+    "operator": {"password": "123", "role": "operator", "name": "Operator CCTV K3"},
+    "manager": {"password": "123", "role": "manager", "name": "Manajer K3 (Validator)"},
+    "admin": {"password": "123", "role": "operator", "name": "Operator CCTV K3"},
     "staff": {"password": "123", "role": "staff", "name": "Staff Lapangan"},
     "agung": {"password": "123", "role": "staff", "name": "Sofyan Agung"},
     "abid": {"password": "123", "role": "staff", "name": "Abid"},
@@ -68,6 +71,8 @@ class LoginRequest(BaseModel):
 
 class AssignWorkerRequest(BaseModel):
     worker_name: str
+    proposed_sanction: str = "Belum Diusulkan"
+    operator_notes: str = ""
 
 
 class ConfirmationRequest(BaseModel):
@@ -85,8 +90,8 @@ class SanctionRequest(BaseModel):
 
 
 def require_user(request: Request) -> Dict[str, str]:
-    """Memvalidasi token sesi dari header X-Auth-Token."""
-    token = (request.headers.get("X-Auth-Token") or "").strip()
+    """Memvalidasi token sesi dari header X-Auth-Token atau query ?token= (untuk tab cetak/ekspor)."""
+    token = (request.headers.get("X-Auth-Token") or request.query_params.get("token") or "").strip()
     user = ACTIVE_SESSIONS.get(token)
     if not user:
         raise HTTPException(
@@ -96,12 +101,32 @@ def require_user(request: Request) -> Dict[str, str]:
     return user
 
 
-def require_admin(user: Dict[str, str] = Depends(require_user)) -> Dict[str, str]:
-    """Memastikan pengguna yang mengakses endpoint memiliki role Admin (Pengawas K3)."""
-    if user.get("role") != "admin":
+def require_operator(user: Dict[str, str] = Depends(require_user)) -> Dict[str, str]:
+    """Khusus Operator CCTV K3: kontrol kamera, identifikasi pekerja & usulan sanksi."""
+    if user.get("role") != "operator":
         raise HTTPException(
             status_code=403,
-            detail="Akses ditolak. Fitur ini hanya tersedia untuk Admin / Pengawas K3.",
+            detail="Akses ditolak. Fitur ini hanya tersedia untuk Operator CCTV K3.",
+        )
+    return user
+
+
+def require_manager(user: Dict[str, str] = Depends(require_user)) -> Dict[str, str]:
+    """Khusus Atasan / Manajer K3 (Validator Pihak Ketiga): pengesahan sanksi final & audit log."""
+    if user.get("role") != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Akses ditolak. Pengesahan sanksi & tata kelola log khusus untuk Manajer K3 (Validator).",
+        )
+    return user
+
+
+def require_staff(user: Dict[str, str] = Depends(require_user)) -> Dict[str, str]:
+    """Khusus Pekerja Lapangan (Terlapor): konfirmasi & klarifikasi atas insiden miliknya."""
+    if user.get("role") != "staff":
+        raise HTTPException(
+            status_code=403,
+            detail="Akses ditolak. Hanya Pekerja Lapangan (terlapor) yang dapat mengisi konfirmasi & klarifikasi.",
         )
     return user
 
@@ -133,11 +158,25 @@ async def index_page(request: Request):
 
 
 @app.get("/api/violations/{violation_id}/print", response_class=HTMLResponse)
-async def print_violation_report(request: Request, violation_id: int):
-    """Menghasilkan halaman Berita Acara & Surat Sanksi K3 siap cetak (Print / Save PDF)."""
+async def print_violation_report(
+    request: Request,
+    violation_id: int,
+    user: Dict[str, str] = Depends(require_user),
+):
+    """Menghasilkan halaman Berita Acara & Surat Sanksi K3 siap cetak (dengan isolasi privasi Staff)."""
     item = get_violation_by_id(violation_id)
     if not item:
         raise HTTPException(status_code=404, detail="Data pelanggaran tidak ditemukan.")
+
+    if user.get("role") == "staff":
+        worker_name = (item.get("worker_name") or "").strip()
+        user_name = (user.get("name") or "").strip()
+        unassigned_names = {"", "Pekerja Lapangan", "Staff Lapangan"}
+        if worker_name not in unassigned_names and worker_name.lower() != user_name.lower():
+            raise HTTPException(
+                status_code=403,
+                detail="Akses ditolak. Berita Acara & Surat Peringatan ini bersifat rahasia milik pekerja lain.",
+            )
 
     reg_code = f"K3-APD-{str(item['id']).zfill(4)}"
     accuracy_pct = int(round(float(item.get("confidence", 0)) * 100))
@@ -233,7 +272,7 @@ async def list_sample_videos():
 @app.post("/api/stream/upload")
 async def upload_video(
     file: UploadFile = File(...),
-    _admin: Dict[str, str] = Depends(require_admin),
+    _operator: Dict[str, str] = Depends(require_operator),
 ):
     """Menerima file video MP4/AVI/MOV dan langsung memulai stream (Khusus Admin)."""
     raw_name = file.filename or "uploaded_video.mp4"
@@ -276,9 +315,9 @@ async def upload_video(
 @app.post("/api/stream/sample")
 async def start_sample_video(
     filename: Optional[str] = None,
-    _admin: Dict[str, str] = Depends(require_admin),
+    _operator: Dict[str, str] = Depends(require_operator),
 ):
-    """Memulai streaming menggunakan video sampel dari folder static/uploads (Khusus Admin)."""
+    """Memulai streaming menggunakan video sampel dari folder static/uploads (Khusus Operator CCTV)."""
     if filename:
         safe_name = Path(filename).name
         sample_path = UPLOADS_DIR / safe_name
@@ -300,8 +339,8 @@ async def start_sample_video(
 
 
 @app.post("/api/stream/webcam")
-async def start_webcam(_admin: Dict[str, str] = Depends(require_admin)):
-    """Membuka kamera lokal indeks 0 (Khusus Admin)."""
+async def start_webcam(_operator: Dict[str, str] = Depends(require_operator)):
+    """Membuka kamera lokal indeks 0 (Khusus Operator CCTV)."""
     success = stream_manager.start_stream(0, "Webcam Lokal")
     if not success:
         raise HTTPException(
@@ -312,8 +351,8 @@ async def start_webcam(_admin: Dict[str, str] = Depends(require_admin)):
 
 
 @app.post("/api/stream/stop")
-async def stop_stream(_admin: Dict[str, str] = Depends(require_admin)):
-    """Menghentikan streaming aktif dan melepaskan resource (Khusus Admin)."""
+async def stop_stream(_operator: Dict[str, str] = Depends(require_operator)):
+    """Menghentikan streaming aktif dan melepaskan resource (Khusus Operator CCTV)."""
     stream_manager.stop()
     return {"status": "ok", "active": False}
 
@@ -330,21 +369,35 @@ async def get_logs(
     worker_name: Optional[str] = None,
     status: Optional[str] = None,
     office_decision: Optional[str] = None,
+    user: Dict[str, str] = Depends(require_user),
 ):
-    """Mengembalikan riwayat pelanggaran terbaru dengan filter."""
+    """Mengembalikan riwayat pelanggaran terbaru dengan isolasi privasi ketat untuk role Staff."""
+    effective_worker = worker_name
+    if user.get("role") == "staff":
+        user_name = (user.get("name") or "").strip()
+        # Staff hanya boleh melihat insiden miliknya sendiri atau yang belum diidentifikasi (untuk klaim)
+        if effective_worker and effective_worker.strip() == "Pekerja Lapangan":
+            effective_worker = "Pekerja Lapangan"
+        else:
+            effective_worker = user_name
+
     items = get_recent_violations(
         limit=limit,
-        worker_name=worker_name,
+        worker_name=effective_worker,
         status=status,
         office_decision=office_decision,
+        exact_worker=(user.get("role") == "staff"),
     )
     return {"items": items}
 
 
 @app.get("/api/workers/summary")
-async def get_workers_summary():
-    """Mengembalikan rekap kepatuhan, total poin penalti, dan rekomendasi sanksi per pekerja."""
+async def get_workers_summary(user: Dict[str, str] = Depends(require_user)):
+    """Mengembalikan rekap kepatuhan & poin penalti (Staff hanya melihat rekap pribadinya)."""
     items = get_worker_compliance_summary(REGISTERED_STAFF_NAMES)
+    if user.get("role") == "staff":
+        user_name = (user.get("name") or "").strip().lower()
+        items = [i for i in items if (i.get("worker_name") or "").strip().lower() == user_name]
     return {"items": items, "sanction_points_map": SANCTION_POINTS_MAP}
 
 
@@ -352,20 +405,56 @@ async def get_workers_summary():
 async def assign_worker_to_violation(
     violation_id: int,
     payload: AssignWorkerRequest,
-    _admin: Dict[str, str] = Depends(require_admin),
+    operator: Dict[str, str] = Depends(require_operator),
 ):
-    """Menugaskan nama pekerja ke insiden hasil tangkapan CCTV tanpa memalsukan konfirmasi (Khusus Admin)."""
+    """
+    Tahap 1 (Operator CCTV): Mengidentifikasi nama pekerja & mengajukan usulan sanksi
+    tanpa memalsukan konfirmasi pekerja dan tanpa mengesahkan SP final.
+    """
     target_name = payload.worker_name.strip()
     if not target_name:
         raise HTTPException(status_code=400, detail="Nama pekerja tidak boleh kosong.")
+
+    proposed = (payload.proposed_sanction or "Belum Diusulkan").strip()
+    if proposed not in VALID_PROPOSED_SANCTIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Usulan sanksi tidak valid. Pilihan: {', '.join(VALID_PROPOSED_SANCTIONS)}",
+        )
 
     existing = get_violation_by_id(violation_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Data pelanggaran tidak ditemukan.")
 
-    success = assign_violation_worker(violation_id, target_name)
+    existing_decision = (existing.get("office_decision") or "Menunggu Review").strip()
+    if existing_decision != "Menunggu Review":
+        raise HTTPException(
+            status_code=403,
+            detail="Berita acara ini sudah disahkan oleh Manajer K3 sehingga tidak dapat diubah lagi oleh Operator.",
+        )
+
+    existing_worker = (existing.get("worker_name") or "").strip()
+    existing_conf = (existing.get("confirmation_status") or "Menunggu Konfirmasi").strip()
+    unassigned_names = {"", "Pekerja Lapangan", "Staff Lapangan"}
+    if (
+        existing_conf != "Menunggu Konfirmasi"
+        and existing_worker not in unassigned_names
+        and existing_worker.lower() != target_name.lower()
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Pekerja ({existing_worker}) sudah mengirim konfirmasi. Nama terlapor tidak dapat diganti oleh Operator demi integritas bukti.",
+        )
+
+    success = assign_violation_worker(
+        violation_id=violation_id,
+        worker_name=target_name,
+        assigned_by=operator.get("name", "Operator CCTV K3"),
+        proposed_sanction=proposed,
+        operator_notes=payload.operator_notes.strip(),
+    )
     if not success:
-        raise HTTPException(status_code=500, detail="Gagal menugaskan pekerja.")
+        raise HTTPException(status_code=500, detail="Gagal menyimpan laporan & penugasan pekerja.")
 
     updated = get_violation_by_id(violation_id)
     return {"status": "ok", "item": updated}
@@ -375,61 +464,47 @@ async def assign_worker_to_violation(
 async def confirm_violation(
     violation_id: int,
     payload: ConfirmationRequest,
-    user: Dict[str, str] = Depends(require_user),
+    user: Dict[str, str] = Depends(require_staff),
 ):
     """
-    Menyimpan tanggapan/konfirmasi dari pihak terlanggar (staff)
-    atau penyesuaian oleh pengawas K3 (admin) dengan validasi RBAC ketat.
+    Tahap 2 (Pekerja Lapangan / Terlapor): Mengisi konfirmasi & klarifikasi atas insiden miliknya.
+    Operator dan Manajer tidak diizinkan mengubah pernyataan pekerja (Segregation of Duties).
     """
-    if payload.status not in VALID_CONFIRMATION_STATUSES:
+    staff_allowed = ["Dikonfirmasi (Mengakui)", "Bantahan / Klarifikasi"]
+    if payload.status not in staff_allowed:
         raise HTTPException(
             status_code=400,
-            detail=f"Status tidak valid. Pilihan: {', '.join(VALID_CONFIRMATION_STATUSES)}",
+            detail=f"Pekerja hanya dapat memilih status: {', '.join(staff_allowed)}",
         )
 
     existing = get_violation_by_id(violation_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Data pelanggaran tidak ditemukan.")
 
-    role = user.get("role")
     user_name = user.get("name", "")
     existing_worker = (existing.get("worker_name") or "").strip()
     existing_decision = (existing.get("office_decision") or "Menunggu Review").strip()
 
-    if role == "staff":
-        # Tidak boleh mengubah konfirmasi jika kantor sudah mengeluarkan putusan final
-        if existing_decision != "Menunggu Review":
-            raise HTTPException(
-                status_code=403,
-                detail="Berita acara ini sudah diputus final oleh Pihak Kantor sehingga konfirmasi tidak dapat diubah lagi.",
-            )
+    # Tidak boleh mengubah konfirmasi jika Manajer K3 sudah mengeluarkan putusan final
+    if existing_decision != "Menunggu Review":
+        raise HTTPException(
+            status_code=403,
+            detail="Berita acara ini sudah disahkan final oleh Manajer K3 sehingga konfirmasi tidak dapat diubah lagi.",
+        )
 
-        # Staff hanya boleh mengakui atau menyampaikan bantahan/klarifikasi
-        staff_allowed = ["Dikonfirmasi (Mengakui)", "Bantahan / Klarifikasi"]
-        if payload.status not in staff_allowed:
-            raise HTTPException(
-                status_code=403,
-                detail="Staff hanya dapat memilih status Mengakui atau Bantahan / Klarifikasi.",
-            )
-
-        # Staff hanya boleh mengonfirmasi insiden miliknya atau yang belum di-assign
-        unassigned_names = {"", "Pekerja Lapangan", "Staff Lapangan"}
-        if existing_worker not in unassigned_names and existing_worker.lower() != user_name.lower():
-            raise HTTPException(
-                status_code=403,
-                detail=f"Insiden ini ditujukan untuk {existing_worker}. Anda hanya dapat mengonfirmasi insiden atas nama Anda sendiri.",
-            )
-
-        # Kunci nama pekerja ke akun staff yang sedang login agar tidak bisa memalsukan nama
-        target_worker = user_name
-    else:
-        target_worker = payload.worker_name.strip() if payload.worker_name else None
+    # Pekerja hanya boleh mengonfirmasi insiden miliknya atau yang belum di-assign
+    unassigned_names = {"", "Pekerja Lapangan", "Staff Lapangan"}
+    if existing_worker not in unassigned_names and existing_worker.lower() != user_name.lower():
+        raise HTTPException(
+            status_code=403,
+            detail=f"Insiden ini ditujukan untuk {existing_worker}. Anda hanya dapat mengonfirmasi insiden atas nama Anda sendiri.",
+        )
 
     success = update_violation_confirmation(
         violation_id=violation_id,
         status=payload.status,
         clarification=payload.clarification.strip(),
-        worker_name=target_worker,
+        worker_name=user_name,
     )
     if not success:
         raise HTTPException(status_code=500, detail="Gagal memperbarui status konfirmasi.")
@@ -442,16 +517,17 @@ async def confirm_violation(
 async def apply_violation_sanction(
     violation_id: int,
     payload: SanctionRequest,
-    admin: Dict[str, str] = Depends(require_admin),
+    manager: Dict[str, str] = Depends(require_manager),
 ):
     """
-    Menetapkan keputusan final pihak kantor/pemberi kerja beserta tingkat sanksi
-    dan poin penalti K3 (Khusus Admin / Pengawas K3).
+    Tahap 3 (Atasan / Manajer K3 — Validator Pihak Ketiga):
+    Memvalidasi silang bukti CCTV, laporan Operator, dan klarifikasi Pekerja,
+    lalu mengesahkan keputusan final, tingkat sanksi, dan poin penalti K3.
     """
     if payload.office_decision not in VALID_OFFICE_DECISIONS:
         raise HTTPException(
             status_code=400,
-            detail=f"Keputusan kantor tidak valid. Pilihan: {', '.join(VALID_OFFICE_DECISIONS)}",
+            detail=f"Keputusan validasi tidak valid. Pilihan: {', '.join(VALID_OFFICE_DECISIONS)}",
         )
 
     if payload.sanction_level not in VALID_SANCTION_LEVELS:
@@ -478,74 +554,223 @@ async def apply_violation_sanction(
         sanction_level=payload.sanction_level,
         sanction_points=points,
         office_notes=payload.office_notes.strip(),
-        decided_by=admin.get("name", "Administrator K3"),
-        worker_name=payload.worker_name.strip() if payload.worker_name else None,
+        decided_by=manager.get("name", "Manajer K3 (Validator)"),
+        worker_name=None,
     )
     if not success:
-        raise HTTPException(status_code=500, detail="Gagal menyimpan keputusan & sanksi kantor.")
+        raise HTTPException(status_code=500, detail="Gagal menyimpan pengesahan & sanksi Manajer K3.")
 
     updated = get_violation_by_id(violation_id)
     return {"status": "ok", "item": updated}
 
 
 @app.get("/api/reports/export-csv")
-async def export_violations_csv():
+@app.get("/api/reports/export-excel")
+async def export_violations_csv(user: Dict[str, str] = Depends(require_user)):
     """
-    Menghasilkan file CSV biner dengan UTF-8 BOM agar langsung kompatibel
-    dan rapi saat dibuka di Microsoft Excel, lengkap dengan kolom Sanksi Kantor.
+    Menghasilkan file Microsoft Excel (.xlsx) asli dengan format rapi, 2 sheet
+    (Log Pelanggaran APD & Rekap Poin Pekerja), header berformat, border, dan auto-width.
+    Khusus Operator CCTV & Manajer K3 demi menjaga kerahasiaan data disipliner pekerja.
     """
-    records = get_all_violations_for_export()
-    output = io.StringIO()
-    writer = csv.writer(output, delimiter=",", quoting=csv.QUOTE_MINIMAL)
+    if user.get("role") == "staff":
+        raise HTTPException(
+            status_code=403,
+            detail="Akses ditolak. Ekspor rekap penuh seluruh pekerja hanya tersedia untuk Operator K3 & Manajer K3.",
+        )
 
-    writer.writerow([
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    records = get_all_violations_for_export()
+    summary_rows = get_worker_compliance_summary(REGISTERED_STAFF_NAMES)
+
+    wb = Workbook()
+
+    header_fill = PatternFill(start_color="141517", end_color="141517", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    title_font = Font(name="Calibri", size=14, bold=True, color="141517")
+    subtitle_font = Font(name="Calibri", size=10, italic=True, color="52525B")
+    cell_font = Font(name="Calibri", size=10, color="18181B")
+    bold_font = Font(name="Calibri", size=10, bold=True, color="18181B")
+
+    fill_danger = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+    fill_ok = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    fill_warn = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    fill_zebra = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+    thin_side = Side(style="thin", color="D4D4D8")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    # SHEET 1: Log Pelanggaran APD
+    ws = wb.active
+    ws.title = "Log Pelanggaran APD"
+
+    ws["A1"] = "LAPORAN PEMANTAUAN KEPATUHAN APD & SANKSI K3"
+    ws["A1"].font = title_font
+    ws["A2"] = f"Diekspor oleh: {user.get('name', '-')} ({user.get('role', '').upper()})  |  Waktu: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}  |  Total Insiden: {len(records)}"
+    ws["A2"].font = subtitle_font
+
+    headers = [
         "No",
         "ID Insiden",
         "Waktu Kejadian",
         "Sumber Rekaman",
-        "Pihak Terlanggar (Pekerja)",
+        "Pekerja Terlapor",
         "Jenis Pelanggaran",
-        "Akurasi Deteksi (%)",
+        "Akurasi AI (%)",
+        "Operator Pelapor",
+        "Waktu Laporan Operator",
+        "Usulan Sanksi Operator",
+        "Catatan Operator",
         "Status Konfirmasi Pekerja",
         "Klarifikasi / Alasan Pekerja",
         "Waktu Konfirmasi",
-        "Keputusan Kantor",
-        "Sanksi Ditetapkan",
+        "Keputusan Validator (Atasan)",
+        "Sanksi Disahkan",
         "Poin Penalti",
-        "Catatan Keputusan Kantor",
-        "Ditetapkan Oleh",
-        "Waktu Putusan",
-    ])
+        "Catatan Pengesahan Atasan",
+        "Disahkan Oleh (Validator)",
+        "Waktu Pengesahan",
+    ]
+
+    header_row_idx = 4
+    ws.row_dimensions[header_row_idx].height = 28
+    for col_idx, text in enumerate(headers, start=1):
+        cell = ws.cell(row=header_row_idx, column=col_idx, value=text)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = cell_border
 
     for idx, row in enumerate(records, start=1):
-        accuracy_pct = f"{int(round(float(row['confidence']) * 100))}%"
-        writer.writerow([
+        r_idx = header_row_idx + idx
+        accuracy_pct = int(round(float(row["confidence"]) * 100))
+        reg_id = f"K3-APD-{str(row['id']).zfill(4)}"
+        values = [
             idx,
-            row["id"],
+            reg_id,
             row["created_at"],
             row["source_name"],
             row["worker_name"],
             row["violation_type"],
-            accuracy_pct,
+            f"{accuracy_pct}%",
+            row["assigned_by"],
+            row["assigned_at"],
+            row["proposed_sanction"],
+            row["operator_notes"],
             row["confirmation_status"],
             row["clarification"],
             row["confirmed_at"],
             row["office_decision"],
             row["sanction_level"],
-            row["sanction_points"],
+            int(row["sanction_points"] or 0),
             row["office_notes"],
             row["decided_by"],
             row["decided_at"],
-        ])
+        ]
+        ws.row_dimensions[r_idx].height = 22
+        is_zebra = idx % 2 == 0
+        for col_idx, val in enumerate(values, start=1):
+            c = ws.cell(row=r_idx, column=col_idx, value=val)
+            c.font = bold_font if col_idx in (2, 5, 16) else cell_font
+            c.border = cell_border
+            if col_idx in (1, 2, 7, 17):
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
-    csv_data = output.getvalue()
-    bom_csv_bytes = b"\xef\xbb\xbf" + csv_data.encode("utf-8")
+            if is_zebra:
+                c.fill = fill_zebra
 
-    filename = f"Laporan_Pelanggaran_APD_K3_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            if col_idx == 15:
+                if val == "Terbukti Melanggar":
+                    c.fill = fill_danger
+                elif val in ("Bantahan Diterima", "Dibatalkan (False Positive)"):
+                    c.fill = fill_ok
+                else:
+                    c.fill = fill_warn
+
+    ws.freeze_panes = f"A{header_row_idx + 1}"
+    ws.auto_filter.ref = f"A{header_row_idx}:{get_column_letter(len(headers))}{max(header_row_idx, header_row_idx + len(records))}"
+
+    col_widths = [6, 15, 20, 24, 20, 18, 14, 20, 20, 24, 28, 24, 30, 20, 26, 24, 13, 28, 24, 20]
+    for col_idx, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+    # SHEET 2: Rekap Poin & Sanksi Pekerja
+    ws2 = wb.create_sheet(title="Rekap Poin Pekerja")
+    ws2["A1"] = "REKAPITULASI KEPATUHAN, POIN PENALTI & ESKALASI SANKSI PEKERJA"
+    ws2["A1"].font = title_font
+    ws2["A2"] = f"Total Pekerja Terdata: {len(summary_rows)}  |  Waktu: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    ws2["A2"].font = subtitle_font
+
+    s_headers = [
+        "No",
+        "Nama Pekerja",
+        "Total Insiden",
+        "Menunggu Konfirmasi",
+        "Terbukti Melanggar",
+        "Dibatalkan / Bebas",
+        "Total Poin Penalti",
+        "Status Kepatuhan",
+        "Rekomendasi Eskalasi",
+        "Sanksi Terakhir",
+    ]
+    ws2.row_dimensions[4].height = 26
+    for col_idx, text in enumerate(s_headers, start=1):
+        cell = ws2.cell(row=4, column=col_idx, value=text)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = cell_border
+
+    for idx, w in enumerate(summary_rows, start=1):
+        r_idx = 4 + idx
+        s_vals = [
+            idx,
+            w["worker_name"],
+            w["total_incidents"],
+            w["pending_confirmation"],
+            w["proven_violations"],
+            w["dismissed_count"],
+            w["total_points"],
+            w["compliance_status"],
+            w["recommended_sanction"],
+            w["last_sanction_at"] or "-",
+        ]
+        ws2.row_dimensions[r_idx].height = 22
+        for col_idx, val in enumerate(s_vals, start=1):
+            c = ws2.cell(row=r_idx, column=col_idx, value=val)
+            c.font = bold_font if col_idx in (2, 7) else cell_font
+            c.border = cell_border
+            c.alignment = Alignment(horizontal="center" if col_idx in (1, 3, 4, 5, 6, 7) else "left", vertical="center")
+            if col_idx == 8:
+                if w["total_points"] >= 30:
+                    c.fill = fill_danger
+                elif w["total_points"] > 0:
+                    c.fill = fill_warn
+                else:
+                    c.fill = fill_ok
+
+    ws2.freeze_panes = "A5"
+    ws2.auto_filter.ref = f"A4:{get_column_letter(len(s_headers))}{max(4, 4 + len(summary_rows))}"
+    s_widths = [6, 22, 14, 20, 18, 18, 18, 22, 28, 20]
+    for col_idx, width in enumerate(s_widths, start=1):
+        ws2.column_dimensions[get_column_letter(col_idx)].width = width
+
+    stream = io.BytesIO()
+    wb.save(stream)
+    xlsx_bytes = stream.getvalue()
+
+    filename = f"Laporan_Pelanggaran_APD_K3_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
     return Response(
-        content=bom_csv_bytes,
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-cache",
+        },
     )
 
 
@@ -594,9 +819,9 @@ async def get_current_user(user: Dict[str, str] = Depends(require_user)):
 @app.delete("/api/logs/{violation_id}")
 async def delete_single_violation(
     violation_id: int,
-    _admin: Dict[str, str] = Depends(require_admin),
+    _manager: Dict[str, str] = Depends(require_manager),
 ):
-    """Menghapus 1 catatan pelanggaran tertentu berdasarkan ID beserta foto buktinya (Khusus Admin)."""
+    """Menghapus 1 catatan pelanggaran tertentu berdasarkan ID beserta foto buktinya (Khusus Manajer K3 / Validator)."""
     success = delete_violation_by_id(violation_id)
     if not success:
         raise HTTPException(status_code=404, detail="Data pelanggaran tidak ditemukan.")
@@ -604,8 +829,9 @@ async def delete_single_violation(
 
 
 @app.delete("/api/logs")
-async def clear_logs(_admin: Dict[str, str] = Depends(require_admin)):
-    """Menghapus seluruh catatan riwayat dan file tangkapan layar (Khusus Admin)."""
+async def clear_logs(_manager: Dict[str, str] = Depends(require_manager)):
+    """Menghapus seluruh catatan riwayat dan file tangkapan layar (Khusus Manajer K3 / Validator)."""
     stream_manager.last_violation_time.clear()
+    stream_manager.recorded_types_in_session.clear()
     result = clear_all_violations()
     return result

@@ -65,6 +65,12 @@
       font-weight: 700;
       letter-spacing: -0.01em;
     }
+    .doc-reg-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
     .doc-reg {
       font-family: Consolas, monospace;
       font-size: 13px;
@@ -72,6 +78,24 @@
       padding: 4px 10px;
       border: 1px solid #111827;
       border-radius: 4px;
+    }
+    .doc-validity {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+    .doc-validity-valid {
+      background: #ECFDF5;
+      color: #047857;
+      border: 1px solid #A7F3D0;
+    }
+    .doc-validity-draft {
+      background: #FFFBEB;
+      color: #B45309;
+      border: 1px solid #FDE68A;
     }
     .section {
       margin-bottom: 20px;
@@ -133,8 +157,8 @@
     .signatures {
       margin-top: 34px;
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 48px;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 24px;
       text-align: center;
     }
     .sig-line {
@@ -176,7 +200,14 @@
         <div class="doc-org">Unit Pengawasan K3 Proyek &bull; Sistem Pemantauan Kepatuhan APD</div>
         <h1 class="doc-title">BERITA ACARA &amp; PENETAPAN SANKSI PELANGGARAN APD</h1>
       </div>
-      <div class="doc-reg">{{ reg_code }}</div>
+      <div class="doc-reg-wrap">
+        <div class="doc-reg">{{ reg_code }}</div>
+        {% if item.office_decision and item.office_decision != 'Menunggu Review' %}
+        <div class="doc-validity doc-validity-valid">DISAHKAN ATASAN (VALID)</div>
+        {% else %}
+        <div class="doc-validity doc-validity-draft">DRAFT &bull; BELUM DISAHKAN ATASAN</div>
+        {% endif %}
+      </div>
     </div>
 
     <div class="section">
@@ -213,7 +244,25 @@
     </div>
 
     <div class="section">
-      <div class="section-title">3. Konfirmasi &amp; Klarifikasi Pekerja</div>
+      <div class="section-title">3. Laporan &amp; Usulan Operator CCTV (Pelapor)</div>
+      <table class="info-table">
+        <tr>
+          <td class="label">Operator Pelapor</td>
+          <td><strong>{{ item.assigned_by or 'Sistem CCTV Otomatis' }}</strong> ({{ item.assigned_at or '-' }})</td>
+        </tr>
+        <tr>
+          <td class="label">Usulan Sanksi Operator</td>
+          <td><strong>{{ item.proposed_sanction or 'Belum Diusulkan' }}</strong></td>
+        </tr>
+        <tr>
+          <td class="label">Catatan Lapangan Operator</td>
+          <td>{{ item.operator_notes or '(Tidak ada catatan lapangan tambahan)' }}</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <div class="section-title">4. Konfirmasi &amp; Klarifikasi Pekerja (Terlapor)</div>
       <table class="info-table">
         <tr>
           <td class="label">Status Konfirmasi</td>
@@ -231,15 +280,15 @@
     </div>
 
     <div class="section">
-      <div class="section-title">4. Keputusan Pihak Kantor / Pemberi Kerja &amp; Sanksi</div>
+      <div class="section-title">5. Validasi &amp; Pengesahan Atasan / Manajer K3 (Pihak Ketiga)</div>
       <div class="sanction-box">
         <table class="info-table">
           <tr>
-            <td class="label">Keputusan Final Kantor</td>
+            <td class="label">Keputusan Final Validator</td>
             <td>
               {% if item.office_decision == 'Terbukti Melanggar' %}
               <span class="sanction-highlight">{{ item.office_decision }}</span>
-              {% elif item.office_decision == 'Bantahan Diterima' %}
+              {% elif item.office_decision in ['Bantahan Diterima', 'Dibatalkan (False Positive)'] %}
               <span class="sanction-safe">{{ item.office_decision }}</span>
               {% else %}
               <strong>{{ item.office_decision }}</strong>
@@ -247,16 +296,16 @@
             </td>
           </tr>
           <tr>
-            <td class="label">Tingkat Sanksi Ditetapkan</td>
+            <td class="label">Tingkat Sanksi Disahkan</td>
             <td><strong>{{ item.sanction_level }}</strong> (Poin Penalti: {{ item.sanction_points }} poin)</td>
           </tr>
           <tr>
-            <td class="label">Catatan Pengawas / Kantor</td>
+            <td class="label">Catatan Pengesahan Atasan</td>
             <td>{{ item.office_notes or '-' }}</td>
           </tr>
           <tr>
-            <td class="label">Ditetapkan Oleh / Waktu</td>
-            <td>{{ item.decided_by or '-' }} &bull; {{ item.decided_at or '-' }}</td>
+            <td class="label">Disahkan Oleh / Waktu</td>
+            <td>{{ item.decided_by or 'Belum Disahkan' }} &bull; {{ item.decided_at or '-' }}</td>
           </tr>
         </table>
       </div>
@@ -264,12 +313,16 @@
 
     <div class="signatures">
       <div>
-        <div class="sig-role">Pihak Terlapor / Pekerja</div>
+        <div class="sig-role">Pelapor / Operator CCTV</div>
+        <div class="sig-line">{{ item.assigned_by or 'Operator CCTV K3' }}</div>
+      </div>
+      <div>
+        <div class="sig-role">Terlapor / Pekerja Lapangan</div>
         <div class="sig-line">{{ item.worker_name }}</div>
       </div>
       <div>
-        <div class="sig-role">Pengawas K3 / Pihak Kantor</div>
-        <div class="sig-line">{{ item.decided_by or 'Administrator K3' }}</div>
+        <div class="sig-role">Validator / Pengesah (Atasan K3)</div>
+        <div class="sig-line">{{ item.decided_by or 'Manajer K3 (Validator)' }}</div>
       </div>
     </div>
 

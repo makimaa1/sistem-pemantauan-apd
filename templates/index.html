@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>APD Monitor — Sistem Pemantauan Kepatuhan K3</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=20261203">
 </head>
 
 <body>
@@ -64,13 +64,13 @@
       <div class="login-form-col">
         <div class="login-form-head">
           <h1 class="login-form-title">Masuk ke Ruang Kontrol</h1>
-          <p class="login-form-sub">Gunakan akun Pengawas K3 (Admin) atau Pekerja Lapangan (Staff).</p>
+          <p class="login-form-sub">Gunakan akun Operator CCTV, Manajer K3 (Validator), atau Pekerja Lapangan (Staff).</p>
         </div>
 
         <form id="formLogin" class="login-form">
           <div class="field">
             <label for="loginUsername" class="field-label">Username</label>
-            <input type="text" id="loginUsername" class="field-input" placeholder="admin / agung / abid / jeremy"
+            <input type="text" id="loginUsername" class="field-input" placeholder="operator / manager / agung / abid / jeremy"
               required autocomplete="username">
           </div>
 
@@ -89,13 +89,17 @@
 
         <div class="quick-accounts">
           <div class="quick-accounts-head">
-            <span>Akses cepat akun demo</span>
+            <span>Akses cepat akun demo (3 Role)</span>
             <span class="mono-text">sandi: 123</span>
           </div>
           <div class="quick-accounts-grid">
-            <button type="button" class="quick-chip quick-chip-admin" data-user="admin">
-              <span class="chip-name">admin</span>
-              <span class="chip-role">Pengawas K3</span>
+            <button type="button" class="quick-chip quick-chip-admin" data-user="operator">
+              <span class="chip-name">operator</span>
+              <span class="chip-role">Operator CCTV</span>
+            </button>
+            <button type="button" class="quick-chip quick-chip-manager" data-user="manager">
+              <span class="chip-name">manager</span>
+              <span class="chip-role">Validator / Atasan</span>
             </button>
             <button type="button" class="quick-chip" data-user="agung">
               <span class="chip-name">agung</span>
@@ -706,32 +710,71 @@
           </dl>
         </div>
 
-        <!-- Right: 2-Stage Clarification & Office Sanction Panel -->
+        <!-- Right: 3-Stage Segregation of Duties Panel (Operator -> Pekerja -> Manajer Validator) -->
         <div class="modal-col-form">
 
-          <!-- Admin Quick-Assign Bar (Tugaskan hasil CCTV ke pekerja tanpa memalsukan konfirmasi) -->
+          <!-- TAHAP 01: OPERATOR CCTV (Identifikasi & Usulan Sanksi — Interactive untuk Operator) -->
           <div id="adminAssignBox" class="assign-bar" style="display: none;">
             <div class="assign-bar-head">
-              <span class="stage-tag mono-text">IDENTIFIKASI PEKERJA</span>
-              <span class="assign-hint">Tugaskan tangkapan CCTV ke pekerja terkait agar muncul di akun mereka.</span>
+              <span class="stage-tag mono-text">TAHAP 01 &middot; OPERATOR CCTV</span>
+              <span class="assign-hint">Identifikasi pekerja &amp; ajukan usulan sanksi ke Manajer K3 (Operator tidak dapat mengesahkan SP final).</span>
             </div>
-            <div class="assign-bar-row">
-              <select id="assignWorkerSelect" class="field-select">
-                <option value="Sofyan Agung">Sofyan Agung</option>
-                <option value="Abid">Abid</option>
-                <option value="Jeremy">Jeremy</option>
-                <option value="Staff Lapangan">Staff Lapangan</option>
-              </select>
-              <button type="button" id="btnAssignWorker" class="btn btn-secondary btn-sm">Tugaskan Pekerja</button>
+            <div class="field-row-2">
+              <div class="field">
+                <label for="assignWorkerSelect" class="field-label">Pekerja Terlapor</label>
+                <select id="assignWorkerSelect" class="field-select">
+                  <option value="Sofyan Agung">Sofyan Agung</option>
+                  <option value="Abid">Abid</option>
+                  <option value="Jeremy">Jeremy</option>
+                  <option value="Staff Lapangan">Staff Lapangan</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="assignProposedSanction" class="field-label">Usulan Sanksi (Draft)</label>
+                <select id="assignProposedSanction" class="field-select">
+                  <option value="Belum Diusulkan">Belum Diusulkan</option>
+                  <option value="Teguran Lisan">Teguran Lisan (5 poin)</option>
+                  <option value="Surat Peringatan 1 (SP-1)">Surat Peringatan 1 (SP-1)</option>
+                  <option value="Surat Peringatan 2 (SP-2)">Surat Peringatan 2 (SP-2)</option>
+                  <option value="SP-3 / Skorsing">SP-3 / Skorsing</option>
+                  <option value="Usulkan Batal (False Positive)">Usulkan Batal (False Positive)</option>
+                </select>
+              </div>
             </div>
+            <div class="field">
+              <label for="assignOperatorNotes" class="field-label">Catatan Lapangan Operator</label>
+              <input type="text" id="assignOperatorNotes" class="field-input"
+                placeholder="Misal: Terlihat di zona proyek barat tanpa helm saat angkut material...">
+            </div>
+            <div id="operatorLockNotice" class="inline-alert inline-alert-danger" style="display: none;"></div>
+            <div class="form-footer-actions">
+              <button type="button" id="btnAssignWorker" class="btn btn-primary btn-sm">Kirim Laporan &amp; Usulan</button>
+            </div>
+          </div>
+
+          <!-- Read-only Laporan Operator (tampil untuk Pekerja & Manajer K3) -->
+          <div class="audit-card" id="operatorReportReadonly" style="display: none;">
+            <div class="audit-card-head">
+              <span class="audit-title">Tahap 01 &middot; Laporan Operator CCTV</span>
+              <span id="readonlyAssignedAt" class="mono-text audit-time">-</span>
+            </div>
+            <div class="audit-row">
+              <span class="audit-label">Operator Pelapor</span>
+              <strong id="readonlyAssignedBy">-</strong>
+            </div>
+            <div class="audit-row">
+              <span class="audit-label">Usulan Sanksi</span>
+              <strong id="readonlyProposedSanction" class="mono-text">Belum Diusulkan</strong>
+            </div>
+            <p id="readonlyOperatorNotes" class="audit-note">Belum ada catatan lapangan dari Operator CCTV.</p>
           </div>
 
           <div class="stage-block">
             <div class="form-head">
-              <span class="stage-tag mono-text">TAHAP 01</span>
+              <span class="stage-tag mono-text">TAHAP 02 &middot; PEKERJA</span>
               <h4 class="form-title">Konfirmasi &amp; Klarifikasi Pekerja</h4>
               <p class="form-desc">
-                Pihak terlanggar menyampaikan pengakuan atau sanggahan teknis sebelum kantor menetapkan sanksi.
+                Hanya pekerja terlapor yang dapat mengisi pengakuan atau klarifikasi sebelum divalidasi oleh Manajer K3.
               </p>
             </div>
 
@@ -743,7 +786,7 @@
               <div class="field-row-2">
                 <div class="field">
                   <label for="formWorkerName" class="field-label">Nama Pekerja</label>
-                  <input type="text" id="formWorkerName" class="field-input" placeholder="Nama pihak terekam" required>
+                  <input type="text" id="formWorkerName" class="field-input" placeholder="Nama pihak terekam" required readonly>
                 </div>
 
                 <div class="field">
@@ -751,8 +794,6 @@
                   <select id="formConfirmStatus" class="field-select" required>
                     <option value="Dikonfirmasi (Mengakui)">Dikonfirmasi (Mengakui)</option>
                     <option value="Bantahan / Klarifikasi">Bantahan / Klarifikasi</option>
-                    <option value="Dibatalkan Admin" data-admin-only="true">Dibatalkan Admin</option>
-                    <option value="Menunggu Konfirmasi" data-admin-only="true">Menunggu Konfirmasi</option>
                   </select>
                 </div>
               </div>
@@ -773,29 +814,30 @@
 
           <div class="sanction-divider"></div>
 
-          <!-- STAGE 2: KEPUTUSAN & SANKSI KANTOR (Admin Interactive) -->
+          <!-- TAHAP 03: VALIDASI & PENGESAHAN ATASAN (Khusus Manajer K3 — Pihak Ketiga) -->
           <div id="adminSanctionSection" class="stage-block" style="display: none;">
             <div class="form-head">
-              <span class="stage-tag stage-tag-danger mono-text">TAHAP 02 &middot; KANTOR</span>
-              <h4 class="form-title">Keputusan Kantor &amp; Pemberian Sanksi</h4>
+              <span class="stage-tag stage-tag-danger mono-text">TAHAP 03 &middot; VALIDATOR / ATASAN</span>
+              <h4 class="form-title">Validasi Pihak Ketiga &amp; Pengesahan SP</h4>
               <p class="form-desc">
-                Tetapkan hasil verifikasi final dan sanksi K3 jika pekerja terbukti melanggar.
+                Tinjau bukti CCTV, usulan Operator, dan klarifikasi Pekerja secara objektif sebelum mengesahkan sanksi final.
               </p>
             </div>
 
             <form id="formOfficeSanction" class="verify-form">
               <div class="field-row-2">
                 <div class="field">
-                  <label for="formOfficeDecision" class="field-label">Keputusan Kantor</label>
+                  <label for="formOfficeDecision" class="field-label">Keputusan Validator (Atasan)</label>
                   <select id="formOfficeDecision" class="field-select" required>
-                    <option value="Menunggu Review">Menunggu Review Kantor</option>
-                    <option value="Terbukti Melanggar">Terbukti Melanggar</option>
+                    <option value="Menunggu Review">Menunggu Validasi Atasan</option>
+                    <option value="Terbukti Melanggar">Terbukti Melanggar (Sahkan SP)</option>
                     <option value="Bantahan Diterima">Bantahan Diterima (Bebas Sanksi)</option>
+                    <option value="Dibatalkan (False Positive)">Dibatalkan (False Positive)</option>
                   </select>
                 </div>
 
                 <div class="field">
-                  <label for="formSanctionLevel" class="field-label">Tingkat Sanksi</label>
+                  <label for="formSanctionLevel" class="field-label">Tingkat Sanksi Disahkan</label>
                   <select id="formSanctionLevel" class="field-select" required>
                     <option value="Belum Ditetapkan">Belum Ditetapkan (0 poin)</option>
                     <option value="Tidak Ada Sanksi">Tidak Ada Sanksi (0 poin)</option>
@@ -808,34 +850,34 @@
               </div>
 
               <div class="field">
-                <label for="formOfficeNotes" class="field-label">Catatan Pengawas / Kantor</label>
+                <label for="formOfficeNotes" class="field-label">Catatan Pengesahan Manajer K3</label>
                 <textarea id="formOfficeNotes" class="field-textarea" rows="2"
-                  placeholder="Misal: Dikenakan SP-1 dan wajib briefing K3 sebelum shift berikutnya..."></textarea>
+                  placeholder="Misal: Bukti CCTV valid & pekerja mengakui. Disahkan SP-1 + wajib briefing K3..."></textarea>
               </div>
 
               <div id="sanctionStatusNotice" class="form-notice" style="display: none;"></div>
 
               <div class="form-footer-actions">
-                <button type="submit" id="btnSubmitSanction" class="btn btn-danger-solid">Tetapkan Sanksi Kantor</button>
+                <button type="submit" id="btnSubmitSanction" class="btn btn-danger-solid">Sahkan Keputusan &amp; Sanksi</button>
               </div>
             </form>
           </div>
 
-          <!-- Read-only Sanction Card for Staff -->
+          <!-- Read-only Sanction Card for Operator & Staff -->
           <div class="audit-card" id="staffSanctionReadonly" style="display: none;">
             <div class="audit-card-head">
-              <span class="audit-title">Tahap 02 &middot; Keputusan &amp; Sanksi Kantor</span>
+              <span class="audit-title">Tahap 03 &middot; Pengesahan Atasan / Manajer K3</span>
               <span id="readonlyDecidedAt" class="mono-text audit-time">-</span>
             </div>
             <div class="audit-row">
-              <span class="audit-label">Keputusan</span>
+              <span class="audit-label">Keputusan Validator</span>
               <span id="readonlyOfficeDecision" class="status-badge badge-pending">Menunggu Review</span>
             </div>
             <div class="audit-row">
               <span class="audit-label">Sanksi &amp; Poin</span>
               <strong id="readonlySanctionLevel" class="mono-text">Belum Ditetapkan (0 poin)</strong>
             </div>
-            <p id="readonlyOfficeNotes" class="audit-note">Menunggu peninjauan dari Pengawas K3 / Pihak Kantor.</p>
+            <p id="readonlyOfficeNotes" class="audit-note">Menunggu validasi &amp; pengesahan dari Manajer K3 (Validator).</p>
           </div>
 
           <div class="audit-card" id="confirmedSummaryBox" style="display: none;">
@@ -871,7 +913,7 @@
   <!-- Toast Notifications -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20261203"></script>
 </body>
 
 </html>

@@ -63,6 +63,8 @@ class VideoStreamManager:
 
         self.last_violation_time: Dict[str, float] = {}
         self.violation_streak: Dict[str, int] = {}
+        self.is_video_file: bool = False
+        self.recorded_types_in_session: set = set()
         self.cached_detections: List[Dict[str, Any]] = []
 
         # Muat Model YOLOv8 dan tentukan mode deteksi adaptif
@@ -200,6 +202,9 @@ class VideoStreamManager:
         self.cap = cap
         self.source = source
         self.source_name = source_name
+        self.is_video_file = not isinstance(source, int)
+        self.recorded_types_in_session.clear()
+        self.last_violation_time.clear()
         self.is_active = True
         self.stop_event.clear()
 
@@ -222,10 +227,12 @@ class VideoStreamManager:
             self.cap = None
 
         self.is_active = False
+        self.is_video_file = False
         self.source_name = "Belum Dipilih"
         self.fps = 0.0
         self.cached_detections = []
         self.violation_streak.clear()
+        self.recorded_types_in_session.clear()
         with self.lock:
             self.latest_frame = None
         return True
@@ -319,7 +326,7 @@ class VideoStreamManager:
         violations: List[Dict[str, Any]] = []
 
         try:
-            results = self.model.predict(frame, imgsz=640, verbose=False)[0]
+            results = self.model.predict(frame, imgsz=640, conf=0.25, verbose=False)[0]
         except Exception:
             return detections, violations
 
@@ -407,6 +414,42 @@ class VideoStreamManager:
                         break
                 if not conflict:
                     resolved.append(cand)
+
+            # Fallback Kepala Berbasis Person (terutama untuk webcam close-up):
+            # Jika person terdeteksi jelas namun area kepalanya tidak memiliki box helmet maupun no-helmet,
+            # tandai area kepala sebagai "Tanpa Helm" agar kepala polos tidak pernah lolos.
+            helmet_group_boxes = [r["box"] for r in resolved if r["group"] == "helmet"]
+            persons = [b for b in raw_boxes if "person" in b["name"] and b["conf"] >= CONF_THRESHOLD_PERSON]
+            for p in persons:
+                px1, py1, px2, py2 = p["xyxy"]
+                pw = max(1, px2 - px1)
+                ph = max(1, py2 - py1)
+                # Pastikan bagian atas kepala tidak terpotong di tepi atas frame
+                if py1 < 2 or pw < 40 or ph < 60:
+                    continue
+                head_zone = [
+                    px1 + int(pw * 0.15),
+                    py1,
+                    px2 - int(pw * 0.15),
+                    py1 + int(ph * 0.35),
+                ]
+                head_x1, head_x2 = px1 - 0.1 * pw, px2 + 0.1 * pw
+                head_y1, head_y2 = py1 - 0.15 * ph, py1 + 0.38 * ph
+                has_head_label = any(
+                    head_x1 <= (hb[0] + hb[2]) / 2 <= head_x2 and head_y1 <= (hb[1] + hb[3]) / 2 <= head_y2
+                    for hb in helmet_group_boxes
+                )
+                if not has_head_label:
+                    resolved.append({
+                        "box": head_zone,
+                        "conf": p["conf"],
+                        "group": "helmet",
+                        "is_violation": True,
+                        "type": "Tanpa Helm",
+                        "label": f"Tanpa Helm {int(p['conf'] * 100)}%",
+                        "color": COLOR_RED,
+                    })
+                    helmet_group_boxes.append(head_zone)
 
             for item in resolved:
                 detections.append({
@@ -616,16 +659,24 @@ class VideoStreamManager:
             self._record_violations(frame, confirmed_violations)
 
     def _record_violations(self, frame: np.ndarray, violations: List[Dict[str, Any]]) -> None:
-        """Menyimpan gambar bukti dan entri database jika melewati cooldown 5 detik."""
+        """
+        Menyimpan gambar bukti & entri database:
+        - File video (sampel/upload): maksimal 1x per jenis pelanggaran per pemutaran agar tidak spam saat loop.
+        - Webcam live: menggunakan cooldown VIOLATION_COOLDOWN_SECONDS (15 detik).
+        """
         now = time.time()
         now_dt = datetime.now()
         for idx, v in enumerate(violations):
             v_type = v["type"]
             conf = v["conf"]
 
+            if self.is_video_file and v_type in self.recorded_types_in_session:
+                continue
+
             last_time = self.last_violation_time.get(v_type, 0.0)
             if (now - last_time) >= VIOLATION_COOLDOWN_SECONDS:
                 self.last_violation_time[v_type] = now
+                self.recorded_types_in_session.add(v_type)
 
                 # Anotasi frame untuk bukti tangkapan layar
                 annotated = self._render_detections(frame.copy(), self.cached_detections)
